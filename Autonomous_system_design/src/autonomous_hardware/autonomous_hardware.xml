@@ -1,0 +1,15 @@
+<library path="autonomous_diffdrive_hardware">
+
+  <class
+    name="autonomous_hardware/DiffDriveHardware"
+    type="autonomous_hardware::DiffDriveHardware"
+    base_class_type="hardware_interface::SystemInterface">
+
+    <description>
+      ROS 2 hardware interface for the autonomous differential-drive robot.
+      Communicates with the ESP32 motor controller over a serial connection.
+    </description>
+
+  </class>
+
+</library>

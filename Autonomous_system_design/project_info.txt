@@ -1,0 +1,1406 @@
+]633;E;echo "=== ROS VERSION ===";efc2c72e-643e-4a9b-8f92-6574a564352a]633;C=== ROS VERSION ===
+jazzy
+
+=== FILE TREE ===
+src
+src/autonomous_nav
+src/autonomous_nav/autonomous_nav
+src/autonomous_nav/autonomous_nav/__init__.py
+src/autonomous_nav/autonomous_nav/lane_follower.py
+src/autonomous_nav/test
+src/autonomous_nav/test/test_pep257.py
+src/autonomous_nav/test/test_copyright.py
+src/autonomous_nav/test/test_flake8.py
+src/autonomous_nav/package.xml
+src/autonomous_nav/setup.py
+src/autonomous_nav/resource
+src/autonomous_nav/resource/autonomous_nav
+src/autonomous_nav/setup.cfg
+src/autonomous_bringup
+src/autonomous_bringup/test
+src/autonomous_bringup/test/test_pep257.py
+src/autonomous_bringup/test/test_copyright.py
+src/autonomous_bringup/test/test_flake8.py
+src/autonomous_bringup/package.xml
+src/autonomous_bringup/setup.py
+src/autonomous_bringup/resource
+src/autonomous_bringup/resource/autonomous_bringup
+src/autonomous_bringup/autonomous_bringup
+src/autonomous_bringup/autonomous_bringup/__init__.py
+src/autonomous_bringup/autonomous_bringup/autonomous_ui.py
+src/autonomous_bringup/config
+src/autonomous_bringup/config/gazebo.yaml
+src/autonomous_bringup/config/config.yaml
+src/autonomous_bringup/launch
+src/autonomous_bringup/launch/shellcar_gazebo_task2.launch.py
+src/autonomous_bringup/launch/shellcar_gazebo_task1.launch.py
+src/autonomous_bringup/setup.cfg
+src/autonomous_description
+src/autonomous_description/CMakeLists.txt
+src/autonomous_description/package.xml
+src/autonomous_description/rviz
+src/autonomous_description/rviz/urdf.rviz
+src/autonomous_description/meshes
+src/autonomous_description/meshes/left_wheel_Link.STL
+src/autonomous_description/meshes/ult2_Link.STL
+src/autonomous_description/meshes/ult3_Link.STL
+src/autonomous_description/meshes/right_wheel_Link.STL
+src/autonomous_description/meshes/base_link.STL
+src/autonomous_description/meshes/caster_Link.STL
+src/autonomous_description/meshes/TOF_Link.STL
+src/autonomous_description/meshes/ult1_Link.STL
+src/autonomous_description/meshes/camera_Link.STL
+src/autonomous_description/urdf
+src/autonomous_description/urdf/shellcarlaunch.urdf.xacro
+src/autonomous_description/urdf/gazebo.xacro
+src/autonomous_description/urdf/camera.xacro
+src/autonomous_description/urdf/lidar.xacro
+src/autonomous_description/urdf/shellcar.xacro
+src/autonomous_description/worlds
+src/autonomous_description/worlds/model.sdf
+src/autonomous_description/worlds/material
+src/autonomous_description/worlds/material/script
+src/autonomous_description/worlds/material/textures
+src/autonomous_description/worlds/model2.sdf
+src/autonomous_description/worlds/model.config
+src/autonomous_description/worlds/thumbnails
+src/autonomous_description/worlds/thumbnails/1.png
+src/.vscode
+src/.vscode/settings.json
+
+=== README.md ===
+# Autonomous Shell Car System
+
+ROS 2 simulation and autonomous navigation system for a small differential-drive shell car. The system runs in Gazebo Sim, publishes sensor data through `ros_gz_bridge`, detects lane tape with the camera, detects obstacles with camera/LiDAR fusion, and publishes velocity commands to the simulated robot.
+
+## System Overview
+
+The default launch starts the following components:
+
+1. Gazebo Sim with the custom world.
+2. `robot_state_publisher` with the Xacro robot model.
+3. `ros_gz_bridge` for clock, TF, odometry, camera, LiDAR, and velocity topics.
+4. `ros_gz_sim create` to spawn `shell_car` from `/robot_description`.
+5. RViz with the project's saved configuration.
+6. `autonomous_nav/lane_follower` for lane following and obstacle avoidance.
+
+The robot starts near `x = -4.5` in the world. The world contains two black lane tapes and two red static obstacles.
+
+## Packages
+
+### `autonomous_description`
+
+Contains the robot and simulation assets:
+
+- `urdf/shellcarlaunch.urdf.xacro`: top-level Xacro file.
+- `urdf/shellcar.xacro`: chassis, wheels, caster, links, joints, masses, and inertias.
+- `urdf/camera.xacro`: camera link and Gazebo camera sensor.
+- `urdf/lidar.xacro`: LiDAR link and Gazebo GPU LiDAR sensor.
+- `urdf/gazebo.xacro`: Gazebo-specific robot plugins and drive configuration.
+- `worlds/model.sdf`: floor, lane markings, walls, lights, and obstacles.
+- `rviz/urdf.rviz`: RViz display configuration.
+- `meshes/`: robot STL meshes.
+
+### `autonomous_bringup`
+
+Contains the main launch file and runtime configuration:
+
+- `launch/shellcar_gazebo.launch.py`: starts the complete simulation.
+- `config/gazebo.yaml`: Gazebo-to-ROS and ROS-to-Gazebo topic bridges.
+- `config/config.yaml`: parameters for `lane_follower_node`.
+
+### `autonomous_nav`
+
+Contains the autonomous control node:
+
+- `autonomous_nav/lane_follower.py`: camera lane detection, obstacle detection, lane switching, and velocity control.
+- `lane_follower`: supported console executable.
+
+## Node Functions
+
+| Node | Package | Function |
+|---|---|---|
+| Gazebo Sim | `ros_gz_sim` | Simulates physics, sensors, the world, and the robot. |
+| `robot_state_publisher` | `robot_state_publisher` | Publishes TF transforms from the Xacro robot description and joint states. |
+| `create` | `ros_gz_sim` | Spawns `shell_car` using the `robot_description` topic. |
+| `parameter_bridge` | `ros_gz_bridge` | Converts selected Gazebo topics to ROS 2 topics and sends `/cmd_vel` from ROS 2 to Gazebo. |
+| `rviz2` | `rviz2` | Displays the robot model, TF tree, and LiDAR scan. |
+| `lane_follower_node` | `autonomous_nav` | Detects lane tape, calculates steering, detects obstacles, changes lanes, and publishes `Twist` commands. |
+
+## `lane_follower_node` Behavior
+
+### Image processing
+
+The node subscribes to `/camera/image_raw` and:
+
+1. Converts the ROS image to an OpenCV BGR image.
+2. Converts it to grayscale and applies Gaussian blur.
+3. Thresholds dark pixels to detect the black lane tape.
+4. Restricts detection to the lower half of the image.
+5. Finds lane tape blobs using connected components.
+6. Calculates the steering error between the image center and the selected lane target.
+
+When `task: 1`, the target is the center of all detected lane pixels. When `task: 2`, the node tracks the selected left or right tape and maintains an estimate of the other tape during a lane change.
+
+### Steering
+
+The node publishes `geometry_msgs/msg/Twist` on `/cmd_vel`.
+
+- Forward speed is `linear_speed`.
+- Steering is proportional to the image error using `kp`.
+- During a lane change it uses `lane_change_speed` and `lane_change_kp`.
+- Angular velocity is limited by `max_angular`.
+- If no lane is detected, the robot is stopped.
+
+### Obstacle detection and lane switching
+
+The default configuration uses camera/LiDAR fusion:
+
+- The camera identifies a sufficiently large colored object in the current lane.
+- LiDAR confirms that an object is within `obstacle_dist` meters.
+- The detection must remain true for `obstacle_confirm_frames` frames.
+- The node switches between the left and right lane.
+- It slows down when an obstacle is seen within `obstacle_slow_dist`.
+- A lane change ends when the target error is small enough, or after `lane_change_timeout` seconds.
+- After two obstacles have been passed, no further automatic lane changes are requested.
+
+The debug image is published on `/camera/lane_debug`.
+
+## Topics
+
+| ROS 2 topic | Type | Direction | Purpose |
+|---|---|---|---|
+| `/clock` | `rosgraph_msgs/msg/Clock` | Gazebo -> ROS | Simulation time. |
+| `/camera/image_raw` | `sensor_msgs/msg/Image` | Gazebo -> ROS | Camera image used by lane and obstacle detection. |
+| `/scan` | `sensor_msgs/msg/LaserScan` | Gazebo -> ROS | LiDAR obstacle distance measurement. |
+| `/odom` | `nav_msgs/msg/Odometry` | Gazebo -> ROS | Robot odometry. |
+| `/tf` | `tf2_msgs/msg/TFMessage` | Gazebo -> ROS | Gazebo pose transforms. |
+| `/joint_states` | `sensor_msgs/msg/JointState` | Gazebo -> ROS | Wheel joint state data. |
+| `/robot_description` | `std_msgs/msg/String` | ROS internal | URDF description used by RViz and the spawner. |
+| `/cmd_vel` | `geometry_msgs/msg/Twist` | ROS -> Gazebo | Motion command from the controller. |
+| `/camera/lane_debug` | `sensor_msgs/msg/Image` | ROS internal | Camera image with lane and obstacle overlays. |
+
+## Requirements
+
+The environment must provide:
+
+- ROS 2 with `ament`, `launch`, `launch_ros`, `robot_state_publisher`, and `rviz2`.
+- Gazebo Sim and `ros_gz_sim`.
+- `ros_gz_bridge`.
+- `xacro`.
+- Python packages used by the navigation node: `numpy`, `opencv-python`, and `cv_bridge`.
+
+The launch file uses ROS 2 simulation time, so all nodes that consume sensor data should use `/clock` and `use_sim_time: true`.
+
+## Build
+
+From the workspace root:
+
+```bash
+cd /home/nouran/Autonomous_system_design
+source /opt/ros/<your_ros2_distribution>/setup.bash
+colcon build --symlink-install
+source install/setup.bash
+```
+
+Replace `<your_ros2_distribution>` with the installed ROS 2 distribution, for example `jazzy`.
+
+If dependencies are missing, install the matching ROS 2 packages for Gazebo Sim, `ros_gz`, RViz, Xacro, robot state publisher, and `cv_bridge` before building.
+
+## Launch the Complete System
+
+Always launch through ROS 2 so package paths and the installed launch files are resolved correctly:
+
+```bash
+cd /home/nouran/Autonomous_system_design
+source /opt/ros/<your_ros2_distribution>/setup.bash
+source install/setup.bash
+ros2 launch autonomous_bringup shellcar_gazebo.launch.py
+```
+
+Do not run the launch file as a normal Python script. Direct execution does not provide the normal ROS 2 launch environment and can cause package lookup or launch-context errors.
+
+Stop the system with `Ctrl+C`.
+
+## Useful Inspection Commands
+
+Run these in a second terminal after sourcing both setup files:
+
+```bash
+ros2 node list
+ros2 topic list
+ros2 topic echo /cmd_vel
+ros2 topic hz /camera/image_raw
+ros2 topic hz /scan
+ros2 topic echo /odom
+ros2 param list /lane_follower_node
+```
+
+To inspect the controller output visually, add an Image display in RViz for `/camera/lane_debug`. The included RViz file currently displays the robot model, TF, and `/scan`.
+
+## Configuration
+
+Edit `src/autonomous_bringup/config/config.yaml`, then rebuild and source the workspace:
+
+```bash
+colcon build --symlink-install --packages-select autonomous_bringup
+source install/setup.bash
+```
+
+Important parameters include:
+
+| Parameter | Default | Meaning |
+|---|---:|---|
+| `task` | `2` | `1` for basic lane following; `2` for obstacle avoidance. |
+| `start_lane` | `right` | Initial lane target. |
+| `obstacle_fusion` | `true` | Camera sees the obstacle and LiDAR measures its distance. |
+| `obstacle_sensor` | `lidar` | Sensor used when fusion is disabled. |
+| `linear_speed` | `0.5` | Normal forward speed in m/s. |
+| `lane_change_speed` | `0.2` | Forward speed during lane changes in m/s. |
+| `kp` | `0.005` | Normal proportional steering gain. |
+| `lane_change_kp` | `0.008` | Lane-change steering gain. |
+| `obstacle_dist` | `0.45` | LiDAR distance that triggers a lane change in meters. |
+| `obstacle_slow_dist` | `0.8` | Distance at which fusion mode slows the robot. |
+| `sat_thresh`, `val_thresh` | `80`, `40` | HSV thresholds for colored obstacle detection. |
+| `min_lane_area` | `150` | Minimum lane-tape blob area in pixels squared. |
+| `max_angular` | `1.2` | Maximum angular velocity in rad/s. |
+
+Keep the YAML top-level key as `lane_follower_node`; it must match the node name in the launch file. YAML types also matter: use decimal values for floating-point parameters and integer values for integer parameters.
+
+## Troubleshooting
+
+### Package not found
+
+Source the ROS 2 installation and workspace in the same terminal:
+
+```bash
+source /opt/ros/<your_ros2_distribution>/setup.bash
+source install/setup.bash
+```
+
+Then rebuild if source files or package installation files changed.
+
+### Robot or world assets are missing
+
+The description package installs `meshes`, `urdf`, `rviz`, and `worlds`. Rebuild `autonomous_description` and source the workspace:
+
+```bash
+colcon build --symlink-install --packages-select autonomous_description
+source install/setup.bash
+```
+
+### Controller does not move
+
+Check that `/camera/image_raw` is publishing, that `/scan` is publishing, and that `/cmd_vel` has a subscriber:
+
+```bash
+ros2 topic hz /camera/image_raw
+ros2 topic hz /scan
+ros2 topic info /cmd_vel
+```
+
+The controller stops when it cannot detect lane tape. Adjust the image thresholds or lane geometry in `config.yaml` and the world/camera configuration if the lane is not visible.
+
+### Obstacle is not detected
+
+In fusion mode, both conditions are required: the camera must detect a colored obstacle in the lane and LiDAR must measure it within `obstacle_dist`. Check the `/camera/lane_debug` image, LiDAR output, `obstacle_band_px`, `vision_near_y`, HSV thresholds, and `obstacle_half_width`.
+
+### Stale `adaptive_controller` executable
+
+`autonomous_nav/setup.py` contains an `adaptive_controller` entry point referring to `pure_pursuit_controller.py`, but that source file is not present in the current workspace. Use `lane_follower` and the provided bringup launch file. Remove or restore that entry point before attempting to use `adaptive_controller`.
+
+## Project Status
+
+The documented launch path is the integrated Gazebo, bridge, robot description, RViz, and lane follower workflow. Generated `build/`, `install/`, and `log/` directories are build artifacts; the source of truth is under `src/`.
+
+=== gazebo.yaml ===
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/tf"
+  gz_topic_name: "/model/shell_car/tf"
+  ros_type_name: "tf2_msgs/msg/TFMessage"
+  gz_type_name: "gz.msgs.Pose_V"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/joint_states"
+  gz_topic_name: "/world/task1_world/model/shell_car/joint_state"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "gz.msgs.Model"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/joint_states"
+  gz_topic_name: "/world/task2_world/model/shell_car/joint_state"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "gz.msgs.Model"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/odom"
+  gz_topic_name: "/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/tof/scan"
+  gz_topic_name: "/tof/scan"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/cmd_vel"
+  gz_topic_name: "/cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "gz.msgs.Twist"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "/ultrasound/front_left"
+  gz_topic_name: "/ultrasound/front_left"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/ultrasound/front"
+  gz_topic_name: "/ultrasound/front"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/ultrasound/front_right"
+  gz_topic_name: "/ultrasound/front_right"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS  
+
+- ros_topic_name: "/camera/image_raw"
+  gz_topic_name: "/camera/image_raw"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+=== config.yaml ===
+
+lane_follower_node:
+  ros__parameters:
+    # ---- Topics (must match the Gazebo bridge) ----
+    camera_topic: /camera/image_raw
+    ultrasonic_left_topic: /ultrasound/front_left
+    ultrasonic_center_topic: /ultrasound/front
+    ultrasonic_right_topic: /ultrasound/front_right
+    tof_scan_topic: /tof/scan
+    tof_sensor_x_offset: 0.15346
+    cmd_vel_topic: /cmd_vel
+
+    num_track_lines: 3           # 3 boundary tapes forming 2 lanes (left + right)
+    obstacle_fusion: true        # camera confirms obstacles; three ultrasonics and ToF measure range
+    fusion_require_vision: true  # require camera and at least one fresh range sensor
+    obstacle_sensor: ultrasonic  # only used when obstacle_fusion is false ('camera' or 'ultrasonic')
+    start_lane: right            # lane the robot starts in ('right' or 'left')
+
+    # ---- Driving / steering ----
+    linear_speed: 0.3            # base forward speed (m/s)
+    lane_change_speed: 0.1      # speed while switching lanes / approaching an obstacle (m/s)
+    blocked_speed: 0.0           # stop if an obstacle is close and lane changing is unavailable
+    kp: 0.005                    # steering gain while following a lane
+    lane_change_kp: 0.011        # steering gain while switching lanes
+    max_angular: 1.1             # steering command limit (rad/s)
+
+    # ---- Lane (tape) detection ----
+    min_lane_area: 150           # ignore tape blobs smaller than this (px^2)
+    lane_done_px: 20             # lane change is finished when |error| < this (px)
+    lane_gap_px: 220             # initial guess of pixel distance between the two tapes
+    min_lane_gap_px: 220         # two blobs closer than this are treated as one tape
+
+    # ---- Vision (camera detects the obstacle) -- calibrate in Gazebo ----
+    sat_thresh: 80               # obstacle pixels are colored (high saturation)
+    val_thresh: 40               # ...and not black (excludes the tape)
+    obstacle_min_area: 120       # ignore colored blobs smaller than this (px^2)
+    obstacle_band_px: 90         # half-width of the search band around the current lane (px)
+    vision_near_y: 0.30          # blob must reach this image row (fraction of height)
+    obstacle_trigger_y: 0.75     # only used in camera-only mode
+
+    # ---- Ultrasonic range sensing ----
+    obstacle_dist: 1.0          # switch lane when the obstacle is closer than this (m)
+    obstacle_slow_dist: 3.00      # slow down when a seen obstacle is closer than this (m)
+    obstacle_half_width: 0.15    # only count points within +/- this sideways of the robot (m)
+    ultrasonic_angle_offset: 0.0 # adjust ultrasonic sensor angles together (rad)
+    ultrasonic_debug: true       # log the projected ultrasonic distance once per second
+    ultrasonic_timeout: 0.5      # treat range data as stale after this many seconds
+    tof_timeout: 0.5             # treat ToF scan data as stale after this many seconds
+
+    # ---- Lane switching behaviour ----
+    lane_change_min_time: 0.2    # don't finish a lane change before this (s)
+    lane_change_timeout: 0.75     # give up waiting for the change to finish after this (s)
+    obstacle_confirm_frames: 2   # consecutive detections required
+    obstacle_cooldown: 2.0       # ignore obstacles this long after a lane change (s)
+    lost_lane_hold: 0.3          # hold the previous command briefly during camera 
+=== shellcar_gazebo_task2.launch.py ===
+from pathlib import Path
+import os
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription
+from launch.actions import SetEnvironmentVariable
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import Command
+from launch_ros.actions import Node
+from launch.actions import TimerAction
+
+
+
+def generate_launch_description():
+	description_share = Path(
+			get_package_share_directory('autonomous_description')
+	)
+	bringup_share = Path(
+			get_package_share_directory('autonomous_bringup')
+	)
+	gazebo_share = Path(get_package_share_directory('ros_gz_sim'))
+	model_file = description_share / 'urdf' / 'shellcarlaunch.urdf.xacro'
+	rviz_file = description_share / 'rviz' / 'urdf.rviz'
+	world_file = description_share / 'worlds' / 'model2.sdf'
+	bridge_config = bringup_share / 'config' / 'gazebo.yaml'
+	motion_config = bringup_share / 'config' / 'config.yaml'
+	resource_path = os.pathsep.join([
+		str(description_share.parent),
+		str(description_share),
+		os.environ.get('GZ_SIM_RESOURCE_PATH', ''),
+	])
+
+	robot_description = {
+		'robot_description': Command(['xacro ', str(model_file)])
+	}
+
+	gazebo = IncludeLaunchDescription(
+		PythonLaunchDescriptionSource(
+			str(gazebo_share / 'launch' / 'gz_sim.launch.py')
+			
+		),
+		launch_arguments={'gz_args': f'-r {world_file}'}.items(),
+	)
+
+	robot_state_publisher = Node(
+		package='robot_state_publisher',
+		executable='robot_state_publisher',
+		parameters=[robot_description, {'use_sim_time': True}],
+		output='screen',
+		
+	)
+
+	spawn_robot = Node(
+		package='ros_gz_sim',
+		executable='create',
+		arguments=[
+			'-topic', 'robot_description',
+			'-name', 'shell_car',
+			'-x', '-4.5',
+			'-z', '0.1',
+		],
+		output='screen',
+	)
+
+	ros_gz_bridge = Node(
+		package='ros_gz_bridge',
+		executable='parameter_bridge',
+		parameters=[
+			{'config_file': str(bridge_config)},
+			{'use_sim_time': True},
+		],
+		output='screen',
+	)
+
+	rviz = Node(
+    package='rviz2',
+    executable='rviz2',
+    arguments=['-d', str(rviz_file)],
+    parameters=[{'use_sim_time': True}],
+    output='screen',
+	)
+	
+	perception = Node(
+    package='autonomous_nav',
+    executable='lane_follower',
+    name='lane_follower_node',
+    parameters=[str(motion_config), {'use_sim_time': True}],
+    output='screen',
+)
+
+	
+	return LaunchDescription([
+		SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', resource_path),
+		gazebo,
+		robot_state_publisher,
+		ros_gz_bridge,
+		spawn_robot,
+		rviz,
+		perception,
+		
+
+	
+	])
+
+=== DESCRIPTION & WORLD FILES ===
+-e 
+--- src/autonomous_description/urdf/shellcarlaunch.urdf.xacro ---
+<?xml version="1.0"?>
+<robot name="shell_car" xmlns:xacro="http://www.ros.org/wiki/xacro">
+<xacro:include filename="$(find autonomous_description)/urdf/shellcar.xacro" />
+<xacro:include filename="$(find autonomous_description)/urdf/lidar.xacro" />
+<xacro:include filename="$(find autonomous_description)/urdf/gazebo.xacro" />
+<xacro:include filename="$(find autonomous_description)/urdf/camera.xacro" />
+</robot>
+-e 
+--- src/autonomous_description/urdf/gazebo.xacro ---
+<?xml version="1.0"?>
+
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+ <!-- Wheel joint centers are at y = +/- wheel_half_track in shellcar.xacro. -->
+ <xacro:property name="wheel_separation" value="0.13694" />
+ <xacro:property name="wheel_radius" value="0.033" />
+
+ <gazebo reference="left_wheel_Link">
+    <mu1>0.6</mu1>
+    <mu2>0.6</mu2>
+ </gazebo>
+
+ <gazebo reference="right_wheel_Link">
+    <mu1>0.6</mu1>
+    <mu2>0.6</mu2>
+ </gazebo>
+
+ <gazebo reference="caster_Link">
+    <mu1>0.01</mu1>
+    <mu2>0.01</mu2>
+ </gazebo>
+
+ <gazebo>
+     <plugin filename="gz-sim-diff-drive-system"
+         name="gz::sim::systems::DiffDrive">
+         <left_joint>left_wheel_joint</left_joint>
+         <right_joint>right_wheel_joint</right_joint>
+         <wheel_separation>${wheel_separation}</wheel_separation>
+         <wheel_radius>${wheel_radius}</wheel_radius>
+         <topic>/cmd_vel</topic>
+         <odom_topic>/odom</odom_topic>
+         <frame_id>odom</frame_id>
+         <child_frame_id>base_footprint</child_frame_id>
+     </plugin>
+ </gazebo>
+ <gazebo>
+        <plugin
+            filename="gz-sim-joint-state-publisher-system" 
+            name="gz::sim::systems::JointStatePublisher">
+            <joint_name>left_wheel_joint</joint_name>
+            <joint_name>right_wheel_joint</joint_name>
+        </plugin>
+    </gazebo>
+</robot>
+
+ -e 
+--- src/autonomous_description/urdf/camera.xacro ---
+<?xml version="1.0"?>
+
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+<!-- ===================== camera ===================== -->
+  <xacro:property name="camera_mass" value="0.01" />
+  <xacro:property name="mesh_dir" value="package://autonomous_description/meshes" />
+  <xacro:property name="camera_x_offset" value="0.180476975203593" />
+  <xacro:property name="camera_z_offset" value="0.109873902191791" />
+  
+<link name="camera_Link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="${camera_mass}" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/camera_Link.STL" /></geometry>
+      <material name=""><color rgba="1 1 1 1" /></material>
+    </visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0" /><geometry><mesh filename="${mesh_dir}/camera_Link.STL" /></geometry></collision>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <origin xyz="${camera_x_offset} 0 ${camera_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" /><child link="camera_Link" />
+    <axis xyz="0.939692620785913 0 -0.342020143325657" />
+  </joint>
+  
+
+
+
+  <gazebo reference="camera_Link">
+    <sensor type="camera" name="camera">
+      <topic>camera/image_raw</topic>
+      <pose>0 0 0 0 0.5 0</pose>
+      <update_rate>30</update_rate>
+      <always_on>true</always_on>
+      <camera>
+        <horizontal_fov>1.2</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.02</near>
+          <far>5.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+</robot>    -e 
+--- src/autonomous_description/urdf/lidar.xacro ---
+<?xml version="1.0"?>
+
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="ultrasonic_sensor" params="link_name sensor_name topic_name">
+    <gazebo reference="${link_name}">
+      <sensor type="gpu_lidar" name="${sensor_name}">
+        <topic>${topic_name}</topic>
+        <update_rate>10</update_rate>
+        <visualize>true</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>11</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.2616</min_angle>
+              <max_angle>0.2616</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0</min_angle>
+              <max_angle>0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.02</min>
+            <max>2.0</max>
+            <resolution>0.003</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0</mean>
+            <stddev>0.01</stddev>
+          </noise>
+        </lidar>
+        <always_on>true</always_on>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <gazebo reference="TOF_Link">
+    <sensor type="gpu_lidar" name="tof_1d_lidar">
+      <topic>/tof/scan</topic>
+      <update_rate>20</update_rate>
+      <visualize>true</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>91</samples>
+            <resolution>1</resolution>
+            <min_angle>-0.471</min_angle>
+            <max_angle>0.471</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>1</samples>
+            <resolution>1</resolution>
+            <min_angle>0</min_angle>
+            <max_angle>0</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.04</min>
+          <max>2.0</max>
+          <resolution>0.01</resolution>
+        </range>
+      </lidar>
+      <always_on>true</always_on>
+    </sensor>
+  </gazebo>
+
+ <link name="ult1_Link">
+    <inertial>
+      <origin xyz="-0.011333 -1.0107E-06 -0.00014251" rpy="0 0 0" />
+      <mass value="${ultrasound_mass}" />
+      <inertia ixx="6.0354E-07" ixy="4.6477E-12" ixz="-3.1176E-09"
+               iyy="1.2071E-07" iyz="-1.8463E-11" izz="5.5072E-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/ult1_Link.STL" /></geometry>
+      <material name=""><color rgba="1 1 1 1" /></material>
+    </visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0" /><geometry><mesh filename="${mesh_dir}/ult1_Link.STL" /></geometry></collision>
+  </link>
+  <joint name="ult1_joint" type="fixed">
+    <origin xyz="0.13749 0.059015 0.052173" rpy="0 0 0.5236" />
+    <parent link="base_link" /><child link="ult1_Link" /><axis xyz="0 0 0" />
+  </joint>
+
+  <link name="ult2_Link">
+    <inertial>
+      <origin xyz="-0.010343 -1.0104E-06 -0.00014251" rpy="0 0 0" />
+      <mass value="${ultrasound_mass}" />
+      <inertia ixx="6.0354E-07" ixy="4.6472E-12" ixz="-3.1176E-09"
+               iyy="1.2071E-07" iyz="-1.8456E-11" izz="5.5072E-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/ult2_Link.STL" /></geometry>
+      <material name=""><color rgba="1 1 1 1" /></material>
+    </visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0" /><geometry><mesh filename="${mesh_dir}/ult2_Link.STL" /></geometry></collision>
+  </link>
+  <joint name="ult2_joint" type="fixed">
+    <origin xyz="0.15175 -0.00015000000000011 0.05217320804375" rpy="0 0 0" />
+    <parent link="base_link" /><child link="ult2_Link" /><axis xyz="0 0 0" />
+  </joint>
+
+  <link name="ult3_Link">
+    <inertial>
+      <origin xyz="-0.010333 -7.409E-07 -0.00014252" rpy="0 0 0" />
+      <mass value="${ultrasound_mass}" />
+      <inertia ixx="6.0354E-07" ixy="1.0547E-11" ixz="-3.1176E-09"
+               iyy="1.2072E-07" iyz="-8.3218E-10" izz="5.5072E-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/ult3_Link.STL" /></geometry>
+      <material name=""><color rgba="1 1 1 1" /></material>
+    </visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0" /><geometry><mesh filename="${mesh_dir}/ult3_Link.STL" /></geometry></collision>
+  </link>
+  <joint name="ult3_joint" type="fixed">
+    <origin xyz="0.136620544716321 -0.0585145714615297 0.0521487019823687" rpy="0 0 -0.523598775598294" />
+    <parent link="base_link" /><child link="ult3_Link" /><axis xyz="1 0 0" />
+  </joint>
+
+  <link name="TOF_Link">
+    <inertial>
+      <origin xyz="-0.00151145024625779 -0.000105316262957369 -0.00178752132002533" rpy="0 0 0" />
+      <mass value="${tof_mass}" />
+      <inertia ixx="8.88929774597223E-09" ixy="-2.42777749844068E-11" ixz="-1.1867831816358E-11"
+               iyy="1.9517884657799E-09" iyz="9.38168831643643E-12" izz="7.02278137703126E-09" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/TOF_Link.STL" /></geometry>
+      <material name=""><color rgba="0.4 0 0.635294117647059 1" /></material>
+    </visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0" /><geometry><mesh filename="${mesh_dir}/TOF_Link.STL" /></geometry></collision>
+  </link>
+  <joint name="TOF_joint" type="fixed">
+    <origin xyz="0.15346 0 0.078" rpy="0 0 0" />
+    <parent link="base_link" /><child link="TOF_Link" /><axis xyz="0 0 0" />
+  </joint>
+
+  <xacro:ultrasonic_sensor link_name="ult1_Link" sensor_name="ultrasonic_left"
+                           topic_name="/ultrasound/front_left" />
+  <xacro:ultrasonic_sensor link_name="ult2_Link" sensor_name="ultrasonic_center"
+                           topic_name="/ultrasound/front" />
+  <xacro:ultrasonic_sensor link_name="ult3_Link" sensor_name="ultrasonic_right"
+                           topic_name="/ultrasound/front_right" />
+</robot>-e 
+--- src/autonomous_description/urdf/shellcar.xacro ---
+<?xml version="1.0" encoding="utf-8"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="shell_car">
+
+  <!-- Assembly dimensions in metres. Mesh dimensions are defined by the STL files. -->
+  <xacro:property name="robot_length" value="0.2" />
+  <xacro:property name="robot_width" value="0.1451" />
+  <xacro:property name="robot_height" value="0.18202" />
+  <xacro:property name="wheel_x_offset" value="-0.05915" />
+  <xacro:property name="wheel_half_track" value="0.06847" />
+  <xacro:property name="wheel_z_offset" value="-0.0205" />
+  <xacro:property name="caster_x_offset" value="0.0775" />
+  <xacro:property name="caster_z_offset" value="-0.0415" />
+  <xacro:property name="laser_x_offset" value="0.0575" />
+  <xacro:property name="laser_z_offset" value="0.18202" />
+
+  <!-- Joint properties (NOT tyre grip). -->
+  <xacro:property name="joint_friction" value="0.0" />
+  <xacro:property name="wheel_damping" value="0.005" />
+  <xacro:property name="wheel_effort" value="0.1" />
+  <xacro:property name="wheel_velocity" value="20.0" />
+  <xacro:property name="caster_collision_radius" value="0.0045" />
+  <xacro:property name="mesh_dir" value="package://autonomous_description/meshes" />
+
+  <!-- Link masses in kilograms. -->
+  <xacro:property name="base_mass" value="0.44752" />
+  <xacro:property name="wheel_mass" value="0.026611" />
+  <xacro:property name="caster_mass" value="0.0041949" />
+  <xacro:property name="camera_mass" value="0.01" />
+  <xacro:property name="laser_mass" value="0.047104" />
+  <xacro:property name="tof_mass" value="0.00022809989769616" />
+  <xacro:property name="ultrasound_mass" value="0.01" />
+  <xacro:property name="total_robot_mass" value="${base_mass + 2 * wheel_mass + caster_mass + camera_mass + laser_mass + tof_mass + 3 * ultrasound_mass}" />
+  <xacro:property name="wheel_radius" value="0.033" />
+  <xacro:property name="wheel_width" value="0.025" />
+  <!-- Keeps wheel bottoms at the footprint while lifting the chassis mesh 10 mm. -->
+  <xacro:property name="footprint_z_offset" value="${wheel_radius - wheel_z_offset}" /> <!-- = 0.0635; 10 mm chassis clearance -->
+
+  <link name="base_footprint" />
+  <joint name="base_footprint_joint" type="fixed">
+    <origin xyz="0 0 ${footprint_z_offset}" rpy="0 0 0" />
+    <parent link="base_footprint" /> <child link="base_link" />
+  </joint>
+ 
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.047802 -1.442E-06 0.044" rpy="0 0 0" />
+      <mass value="${base_mass}" />
+      <inertia ixx="0.00030779" ixy="-2.7098E-09" ixz="-4.7545E-07"
+               iyy="0.00099147" iyz="-1.2223E-09" izz="0.0011817" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/base_link.STL" /></geometry>
+      <material name=""><color rgba="0.75294 0.75294 0.75294 1" /></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/base_link.STL" /></geometry>
+    </collision>
+  </link>
+
+  <link name="left_wheel_Link">
+    <inertial>
+      <origin xyz="4.5089E-07 -0.00019915 -3.1633E-06" rpy="0 0 0" />
+      <mass value="${wheel_mass}" />
+      <inertia ixx="1.2944E-05" ixy="-5.0456E-11" ixz="-5.1481E-11"
+               iyy="2.3136E-05" iyz="3.5348E-10" izz="1.2944E-05" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/left_wheel_Link.STL" /></geometry>
+      <material name=""><color rgba="0.0 0.0 0.0 1" /></material>
+    </visual>
+    <collision>
+      <!-- Smooth tire contact; the STL above is retained for rendering. -->
+      <origin xyz="0 0 0" rpy="1.5708 0 0" />
+      <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}" /></geometry>
+    </collision>
+  </link>
+  <!-- Both drive joints use the same local Y axis and an unrotated frame. -->
+  <joint name="left_wheel_joint" type="continuous">
+    <origin xyz="${wheel_x_offset} ${wheel_half_track} ${wheel_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" /><child link="left_wheel_Link" /><axis xyz="0 1 0" />
+    <limit effort="${wheel_effort}" velocity="${wheel_velocity}" />
+    <dynamics damping="${wheel_damping}" friction="${joint_friction}" />
+  </joint>
+
+  <link name="right_wheel_Link">
+    <inertial>
+      <origin xyz="-2.7338E-06 -0.00019915 1.6534E-06" rpy="0 0 0" />
+      <mass value="${wheel_mass}" />
+      <inertia ixx="1.2944E-05" ixy="3.0559E-10" ixz="-1.6282E-10"
+               iyy="2.3136E-05" iyz="-1.848E-10" izz="1.2944E-05" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/right_wheel_Link.STL" /></geometry>
+      <material name=""><color rgba="0.0 0.0 0.0 1" /></material>
+    </visual>
+    <collision>
+      <!-- Smooth tire contact; the STL above is retained for rendering. -->
+      <origin xyz="0 0 0" rpy="1.5708 0 0" />
+      <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}" /></geometry>
+      
+    </collision>
+  </link>
+  <joint name="right_wheel_joint" type="continuous">
+    <origin xyz="${wheel_x_offset} -${wheel_half_track} ${wheel_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" /><child link="right_wheel_Link" /><axis xyz="0 1 0" />
+    <limit effort="${wheel_effort}" velocity="${wheel_velocity}" />
+    <dynamics damping="${wheel_damping}" friction="${joint_friction}" />
+  </joint>
+
+ 
+
+  <link name="caster_Link">
+    <inertial>
+      <origin xyz="0 6.5334E-17 0" rpy="0 0 0" />
+      <mass value="${caster_mass}" />
+      <inertia ixx="1.844E-07" ixy="3.2467E-25" ixz="-9.4423E-25"
+               iyy="3.0675E-07" iyz="2.8003E-25" izz="1.844E-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/caster_Link.STL" /></geometry>
+      <material name=""><color rgba="0.79216 0.81961 0.93333 1" /></material>
+    </visual>
+    <collision>
+      <!-- Shift the support sphere down to meet the floor with the caster mesh. -->
+      <origin xyz="0 0 -0.0075" rpy="0 0 0" />
+      <geometry><sphere radius="${caster_collision_radius}" /></geometry>
+    </collision>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <origin xyz="${caster_x_offset} 0 ${caster_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" /><child link="caster_Link" /><axis xyz="0 0 0" />
+  </joint>
+</robot>
+-e 
+--- src/autonomous_description/worlds/model.sdf ---
+<?xml version="1.0"?>
+<sdf version='1.9'>
+  <world name='task1_world'>
+
+    <physics name='default_physics' type='ode'>
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <scene>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.12 0.14 0.18 1</background>
+    </scene>
+    
+
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-sensors-system"
+            name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <light name='ceiling_lamp' type='point'>
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 2.8 0 0 0</pose>
+      <diffuse>1 1 1 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>12</range>
+        <linear>0.08</linear>
+        <constant>0.5</constant>
+        <quadratic>0.01</quadratic>
+      </attenuation>
+    </light>
+
+    <light name='side_lamp' type='point'>
+      <cast_shadows>true</cast_shadows>
+      <pose>3 -2 2.2 0 0 0</pose>
+      <diffuse>1 0.92 0.82 1</diffuse>
+      <specular>0.15 0.15 0.15 1</specular>
+      <attenuation>
+        <range>8</range>
+        <linear>0.12</linear>
+        <constant>0.6</constant>
+        <quadratic>0.02</quadratic>
+      </attenuation>
+    </light>
+
+    <!-- Ceramic floor (top surface at z = 0) with two lanes 0.40 m apart (centre to centre).
+         Path: straight along +X, then 90 deg left turn up +Y. -->
+     <model name='ceramic_floor'>
+      <static>true</static>
+      <link name='link'>
+        <collision name='collision'>
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry><box><size>15 10 0.1</size></box></geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.7</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+
+        <visual name='visual'>
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry><box><size>10 10 0.1</size></box></geometry>
+          <material>
+            <ambient>0.6 0.6 0.6 1</ambient>
+            <diffuse>0.6 0.6 0.6 1</diffuse>
+            <specular>0.4 0.4 0.4 1</specular>
+            <pbr>
+              <metal>
+                <roughness>0.35</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+
+        <visual name='lane_outer_horizontal'>
+          <pose>0 -0.2 0.001 0 0 0</pose>
+          <geometry><box><size>9.0 0.08 0.002</size></box></geometry>
+          <material>
+            <ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse><specular>0 0 0 1</specular>
+          </material>
+        </visual>
+
+        <visual name='lane_inner_horizontal'>
+          <pose>0 0.2 0.001 0 0 0</pose>
+          <geometry><box><size>9.0 0.08 0.002</size></box></geometry>
+          <material>
+            <ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse><specular>0 0 0 1</specular>
+          </material>
+        </visual>
+
+        
+      </link>
+    </model>
+
+    <model name='room_walls'>
+      <static>true</static>
+      <link name='link'>
+        <collision name='north_collision'>
+          <pose>0 5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+        </collision>
+        <collision name='south_collision'>
+          <pose>0 -5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+        </collision>
+        <collision name='east_collision'>
+          <pose>5 0 1.5 0 0 0</pose>
+          <geometry><box><size>0.1 15 3</size></box></geometry>
+        </collision>
+        <collision name='west_collision'>
+          <pose>-5 0 1.5 0 0 0</pose>
+          <geometry><box><size>0.1 15 3</size></box></geometry>
+        </collision>
+        <visual name='north_wall'>
+          <pose>0 5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+          <material>
+            <ambient>0.55 0.58 0.62 1</ambient><diffuse>0.55 0.58 0.62 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+        <visual name='south_wall'>
+          <pose>0 -5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+          <material>
+            <ambient>0.55 0.58 0.62 1</ambient><diffuse>0.55 0.58 0.62 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+        <visual name='east_wall'>
+          <pose>5 0 1.5 0 0 0</pose>
+          <geometry><box><size>0.1 15 3</size></box></geometry>
+          <material>
+            <ambient>0.55 0.58 0.62 1</ambient><diffuse>0.55 0.58 0.62 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+        
+      </link>
+    </model>
+
+  </world>
+</sdf>-e 
+--- src/autonomous_description/worlds/model2.sdf ---
+<?xml version="1.0"?>
+<sdf version='1.9'>
+  <world name='task2_world'>
+
+    <physics name='default_physics' type='ode'>
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <scene>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.12 0.14 0.18 1</background>
+    </scene>
+    
+
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-sensors-system"
+            name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <light name='ceiling_lamp' type='point'>
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 2.8 0 0 0</pose>
+      <diffuse>1 1 1 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>12</range>
+        <linear>0.08</linear>
+        <constant>0.5</constant>
+        <quadratic>0.01</quadratic>
+      </attenuation>
+    </light>
+
+    <light name='side_lamp' type='point'>
+      <cast_shadows>true</cast_shadows>
+      <pose>3 -2 2.2 0 0 0</pose>
+      <diffuse>1 0.92 0.82 1</diffuse>
+      <specular>0.15 0.15 0.15 1</specular>
+      <attenuation>
+        <range>8</range>
+        <linear>0.12</linear>
+        <constant>0.6</constant>
+        <quadratic>0.02</quadratic>
+      </attenuation>
+    </light>
+
+    <!-- Ceramic floor (top surface at z = 0) with two lanes 0.40 m apart (centre to centre).
+         Path: straight along +X, then 90 deg left turn up +Y. -->
+    <model name='ceramic_floor'>
+      <static>true</static>
+      <link name='link'>
+        <collision name='collision'>
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry><box><size>15 10 0.1</size></box></geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.7</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+
+        <visual name='visual'>
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry><box><size>10 10 0.1</size></box></geometry>
+          <material>
+            <ambient>0.6 0.6 0.6 1</ambient>
+            <diffuse>0.6 0.6 0.6 1</diffuse>
+            <specular>0.4 0.4 0.4 1</specular>
+            <pbr>
+              <metal>
+                <roughness>0.35</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+
+        <visual name='lane_outer_horizontal'>
+          <pose>0 -0.2 0.00 0 0 0</pose>
+          <geometry><box><size>9.0 0.08 0.002</size></box></geometry>
+          <material>
+            <ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse><specular>0 0 0 1</specular>
+          </material>
+        </visual>
+
+        <visual name='lane_inner_horizontal'>
+          <pose>0 0.2 0.00 0 0 0</pose>
+          <geometry><box><size>9.0 0.08 0.002</size></box></geometry>
+          <material>
+            <ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse><specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <visual name='lane_third_horizontal'>
+          <pose>0 0.6 0.00 0 0 0</pose>
+          <geometry><box><size>9.0 0.08 0.002</size></box></geometry>
+          <material>
+            <ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse><specular>0 0 0 1</specular>
+          </material>
+        </visual>
+
+        
+      </link>
+    </model>
+
+    <model name='room_walls'>
+      <static>true</static>
+      <link name='link'>
+        <collision name='north_collision'>
+          <pose>0 5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+        </collision>
+        <collision name='south_collision'>
+          <pose>0 -5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+        </collision>
+        <collision name='east_collision'>
+          <pose>5 0 1.5 0 0 0</pose>
+          <geometry><box><size>0.1 15 3</size></box></geometry>
+        </collision>
+        <collision name='west_collision'>
+          <pose>-5 0 1.5 0 0 0</pose>
+          <geometry><box><size>0.1 15 3</size></box></geometry>
+        </collision>
+        <visual name='north_wall'>
+          <pose>0 5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+          <material>
+            <ambient>0.55 0.58 0.62 1</ambient><diffuse>0.55 0.58 0.62 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+        <visual name='south_wall'>
+          <pose>0 -5 1.5 0 0 0</pose>
+          <geometry><box><size>15 0.1 3</size></box></geometry>
+          <material>
+            <ambient>0.55 0.58 0.62 1</ambient><diffuse>0.55 0.58 0.62 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+        <visual name='east_wall'>
+          <pose>5 0 1.5 0 0 0</pose>
+          <geometry><box><size>0.1 15 3</size></box></geometry>
+          <material>
+            <ambient>0.55 0.58 0.62 1</ambient><diffuse>0.55 0.58 0.62 1</diffuse><specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+        
+      </link>
+    </model>
+
+    <!-- Backpack obstacles (0.14 x 0.24 x ~0.35 m, front pocket faces the robot at -X).
+         Right lane (centre y = 0.0) at x = -1.0, left lane (centre y = 0.4) at x = 3.0.
+         Colours are deliberately bright/saturated: the lane follower treats dark pixels
+         (gray < 50) as tape and colourful pixels (HSV saturation) as obstacles. -->
+    <model name='bag_right'>
+      <static>true</static>
+      <pose>-1.0 0.0 0 0 0 0.15</pose>
+      <link name='link'>
+        <!-- main compartment + rounded top -->
+        <collision name='body_collision'>
+          <pose>0 0 0.14 0 0 0</pose>
+          <geometry><box><size>0.14 0.24 0.28</size></box></geometry>
+        </collision>
+        <collision name='top_collision'>
+          <pose>0 0 0.28 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.07</radius><length>0.24</length></cylinder></geometry>
+        </collision>
+        <collision name='pocket_collision'>
+          <pose>-0.095 0 0.10 0 0 0</pose>
+          <geometry><box><size>0.05 0.18 0.16</size></box></geometry>
+        </collision>
+
+        <visual name='body'>
+          <pose>0 0 0.14 0 0 0</pose>
+          <geometry><box><size>0.14 0.24 0.28</size></box></geometry>
+          <material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='top_round'>
+          <pose>0 0 0.28 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.07</radius><length>0.24</length></cylinder></geometry>
+          <material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='front_pocket'>
+          <pose>-0.095 0 0.10 0 0 0</pose>
+          <geometry><box><size>0.05 0.18 0.16</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='pocket_zip'>
+          <pose>-0.095 0 0.182 0 0 0</pose>
+          <geometry><box><size>0.052 0.18 0.012</size></box></geometry>
+          <material><ambient>1 0.85 0 1</ambient><diffuse>1 0.85 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='top_zip'>
+          <pose>0 0 0.352 0 0 0</pose>
+          <geometry><box><size>0.012 0.20 0.012</size></box></geometry>
+          <material><ambient>1 0.85 0 1</ambient><diffuse>1 0.85 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='handle_post_a'>
+          <pose>0 0.04 0.37 0 0 0</pose>
+          <geometry><box><size>0.012 0.012 0.04</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='handle_post_b'>
+          <pose>0 -0.04 0.37 0 0 0</pose>
+          <geometry><box><size>0.012 0.012 0.04</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='handle_bar'>
+          <pose>0 0 0.395 0 0 0</pose>
+          <geometry><box><size>0.012 0.10 0.012</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='strap_a'>
+          <pose>0.0775 0.065 0.13 0 0 0</pose>
+          <geometry><box><size>0.015 0.03 0.22</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='strap_b'>
+          <pose>0.0775 -0.065 0.13 0 0 0</pose>
+          <geometry><box><size>0.015 0.03 0.22</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name='bag_left'>
+      <static>true</static>
+      <pose>3.0 0.4 0 0 0 -0.2</pose>
+      <link name='link'>
+        <collision name='body_collision'>
+          <pose>0 0 0.14 0 0 0</pose>
+          <geometry><box><size>0.14 0.24 0.28</size></box></geometry>
+        </collision>
+        <collision name='top_collision'>
+          <pose>0 0 0.28 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.07</radius><length>0.24</length></cylinder></geometry>
+        </collision>
+        <collision name='pocket_collision'>
+          <pose>-0.095 0 0.10 0 0 0</pose>
+          <geometry><box><size>0.05 0.18 0.16</size></box></geometry>
+        </collision>
+
+        <visual name='body'>
+          <pose>0 0 0.14 0 0 0</pose>
+          <geometry><box><size>0.14 0.24 0.28</size></box></geometry>
+          <material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='top_round'>
+          <pose>0 0 0.28 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.07</radius><length>0.24</length></cylinder></geometry>
+          <material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='front_pocket'>
+          <pose>-0.095 0 0.10 0 0 0</pose>
+          <geometry><box><size>0.05 0.18 0.16</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='pocket_zip'>
+          <pose>-0.095 0 0.182 0 0 0</pose>
+          <geometry><box><size>0.052 0.18 0.012</size></box></geometry>
+          <material><ambient>1 0.85 0 1</ambient><diffuse>1 0.85 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='top_zip'>
+          <pose>0 0 0.352 0 0 0</pose>
+          <geometry><box><size>0.012 0.20 0.012</size></box></geometry>
+          <material><ambient>1 0.85 0 1</ambient><diffuse>1 0.85 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='handle_post_a'>
+          <pose>0 0.04 0.37 0 0 0</pose>
+          <geometry><box><size>0.012 0.012 0.04</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='handle_post_b'>
+          <pose>0 -0.04 0.37 0 0 0</pose>
+          <geometry><box><size>0.012 0.012 0.04</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='handle_bar'>
+          <pose>0 0 0.395 0 0 0</pose>
+          <geometry><box><size>0.012 0.10 0.012</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='strap_a'>
+          <pose>0.0775 0.065 0.13 0 0 0</pose>
+          <geometry><box><size>0.015 0.03 0.22</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+        <visual name='strap_b'>
+          <pose>0.0775 -0.065 0.13 0 0 0</pose>
+          <geometry><box><size>0.015 0.03 0.22</size></box></geometry>
+          <material><ambient>1 0.5 0 1</ambient><diffuse>1 0.5 0 1</diffuse><specular>0.2 0.2 0.2 1</specular></material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+ <!-- Wheel joint centers are at y = +/- wheel_half_track in shellcar.xacro. -->
+ <xacro:property name="wheel_separation" value="0.13694" />
+ <xacro:property name="wheel_radius" value="0.033" />
+
+ <gazebo reference="left_wheel_Link">
+    <mu1>0.6</mu1>
+    <mu2>0.6</mu2>
+ </gazebo>
+
+ <gazebo reference="right_wheel_Link">
+    <mu1>0.6</mu1>
+    <mu2>0.6</mu2>
+ </gazebo>
+
+ <gazebo reference="caster_Link">
+    <mu1>0.01</mu1>
+    <mu2>0.01</mu2>
+ </gazebo>
+
+ <gazebo>
+     <plugin filename="gz-sim-diff-drive-system"
+         name="gz::sim::systems::DiffDrive">
+         <left_joint>left_wheel_joint</left_joint>
+         <right_joint>right_wheel_joint</right_joint>
+         <wheel_separation>${wheel_separation}</wheel_separation>
+         <wheel_radius>${wheel_radius}</wheel_radius>
+         <topic>/cmd_vel</topic>
+         <odom_topic>/odom</odom_topic>
+         <frame_id>odom</frame_id>
+         <child_frame_id>base_footprint</child_frame_id>
+     </plugin>
+ </gazebo>
+ <gazebo>
+        <plugin
+            filename="gz-sim-joint-state-publisher-system" 
+            name="gz::sim::systems::JointStatePublisher">
+            <joint_name>left_wheel_joint</joint_name>
+            <joint_name>right_wheel_joint</joint_name>
+        </plugin>
+    </gazebo>
+
+ <gazebo reference="base_link">
+    <sensor name="imu_sensor" type="imu">
+        <always_on>true</always_on>
+        <update_rate>50</update_rate>
+        <topic>/imu</topic>
+        <gz_frame_id>base_link</gz_frame_id>
+    </sensor>
+ </gazebo>
+</robot>
+
+ 

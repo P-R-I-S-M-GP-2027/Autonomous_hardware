@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd"
+            schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+
+  <name>autonomous_hardware</name>
+  <version>0.1.0</version>
+
+  <description>
+    ROS 2 ros2_control hardware interface for the autonomous differential-drive robot.
+    Provides serial communication with the ESP32 motor controller.
+  </description>
+
+  <maintainer email="maintainer@example.com">Autonomous System Design Team</maintainer>
+  <license>TODO</license>
+
+  <!-- Build system -->
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- CMake serial-library discovery -->
+  <build_depend>pkg-config</build_depend>
+
+  <!-- ROS 2 hardware interface -->
+  <depend>hardware_interface</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+
+  <!-- Serial communication -->
+  <depend>libserial-dev</depend>
+
+  <!-- Runtime controller infrastructure -->
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>diff_drive_controller</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+
+</package>

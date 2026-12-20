@@ -1,0 +1,88 @@
+lane_follower_node:
+  ros__parameters:
+    # ---- Real Hardware Clock (no Gazebo /clock) ----
+    use_sim_time: false
+
+    # ---- Topics (compatible with cam_bridge_to_repo.py) ----
+    camera_topic: /camera/image_raw
+    ultrasonic_left_topic: /ultrasound/front_left
+    ultrasonic_center_topic: /ultrasound/front
+    ultrasonic_right_topic: /ultrasound/front_right
+    tof_scan_topic: /tof/scan
+    odom_topic: /odom
+    imu_topic: /imu
+    cmd_vel_topic: /cmd_vel
+    debug_image_topic: /camera/lane_debug
+
+    # ---- Task & Track Geometry (from model2.sdf — update if real track differs) ----
+    task: 2
+    start_lane: right
+    lane_width_m: 0.40
+    track_length_m: 8.70
+    max_lane_switches: 2
+    startup_delay: 2.0             # wait before starting lane follow
+
+    # ---- Sensor Mounting Offsets in base_link (from lidar.xacro) ----
+    robot_front_x: 0.155
+    ult_left_pose: [0.13749, 0.059015, 0.5236]
+    ult_center_pose: [0.15175, -0.00015, 0.0]
+    ult_right_pose: [0.13662, -0.058515, -0.5236]
+    tof_pose: [0.15346, 0.0, 0.0]
+
+    # ---- Driving & Lane-Following Controller ----
+    linear_speed: 0.35
+    slow_speed: 0.22
+    lane_change_speed: 0.25
+    kp_px: 0.0045
+    kd_px: 0.0008
+    k_yaw_stab: 0.60
+    max_angular: 1.2
+
+    # ---- Smooth Lane-Switching Controller (IMU + Odom Fusion) ----
+    switch_ky: 2.6
+    switch_max_yaw: 0.55           # ~31 deg max lane-change angle
+    switch_k_yaw: 3.0
+    switch_done_y_tol: 0.04
+    switch_done_yaw_tol: 0.08
+    switch_timeout: 4.5
+
+    # ---- Camera Lane (Black Tape) Detection — Tuned for Real Tiled Floor ----
+    roi_top_ratio: 0.55            # shifted down from 0.32 to skip background/glare
+    roi_bottom_ratio: 0.80         # shifted down from 0.44
+    black_gray_thresh: 75          # tune ~60-95 under room lighting
+    tape_max_sat: 80               # raised from 65 for indoor light tint
+    median_blur_ksize: 7           # odd int: suppresses tile speckles
+    use_adaptive_thresh: false     # set true if uneven shadows cross the track
+    adaptive_block_size: 51        # odd int (used if adaptive=true)
+    adaptive_c: 28                 # MUST stay int (matches declare_parameter in Python)
+    adaptive_max_gray: 110         # ceiling gray cap when adaptive=true
+    morph_open_ksize: 9            # erases thin grout lines & specks (< tape width)
+    morph_close_w: 7               # bridges small ceiling-light glare breaks
+    morph_close_h: 19
+    min_tape_width_px: 12
+    max_tape_width_px: 110         # rejects wide dark blobs (shoes, shadows, bags)
+    min_tape_height_ratio: 0.45    # rejects horizontal grout lines / short noise
+    min_tape_area_px: 250
+    est_lane_width_px: 380.0       # re-measure on real C920 height/angle
+    min_lane_width_px: 220.0
+    max_lane_width_px: 540.0
+    lost_lane_hold: 0.6
+    show_mask_pip: true            # shows TAPE MASK inset in /camera/lane_debug
+
+    # ---- Sensor Fusion (3 Ultrasonics + ToF + Camera) ----
+    front_corridor_half_w: 0.14
+    side_clear_min_y: 0.20
+    side_clear_max_y: 0.55
+    side_clear_max_x: 0.50
+    obstacle_trigger_dist: 0.85    # switch smoothly ~85 cm before obstacle
+    obstacle_slow_dist: 1.35
+    emergency_stop_dist: 0.14
+    require_vision_confirm: true   # confirm with camera + range sensors
+    obs_y1_ratio: 0.25             # ignore ceiling/upper walls in real room
+    sat_thresh: 80
+    val_thresh: 40
+    obstacle_min_area: 2000        # raised from 150 for real 640x480 scenes
+    obstacle_confirm_frames: 3
+    obstacle_cooldown_m: 1.20
+    sensor_timeout: 0.5
+    debug_log_period: 1.0

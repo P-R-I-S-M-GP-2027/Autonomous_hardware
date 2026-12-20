@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="shell_car">
+
+  <!-- Assembly dimensions in metres. Mesh dimensions are defined by the STL files. -->
+  <xacro:property name="robot_length" value="0.2" />
+  <xacro:property name="robot_width" value="0.1451" />
+  <xacro:property name="robot_height" value="0.18202" />
+  <xacro:property name="wheel_x_offset" value="-0.05915" />
+  <xacro:property name="wheel_half_track" value="0.06847" />
+  <xacro:property name="wheel_z_offset" value="-0.0205" />
+  <xacro:property name="caster_x_offset" value="0.0775" />
+  <xacro:property name="caster_z_offset" value="-0.0415" />
+  <xacro:property name="laser_x_offset" value="0.0575" />
+  <xacro:property name="laser_z_offset" value="0.18202" />
+
+  <!-- Joint properties (NOT tyre grip). -->
+  <xacro:property name="joint_friction" value="0.0" />
+  <xacro:property name="wheel_damping" value="0.005" />
+  <xacro:property name="wheel_effort" value="0.1" />
+  <xacro:property name="wheel_velocity" value="20.0" />
+  <xacro:property name="caster_collision_radius" value="0.0045" />
+  <xacro:property name="mesh_dir" value="package://autonomous_description/meshes" />
+
+  <!-- Link masses in kilograms. -->
+  <xacro:property name="base_mass" value="0.44752" />
+  <xacro:property name="wheel_mass" value="0.026611" />
+  <xacro:property name="caster_mass" value="0.0041949" />
+  <xacro:property name="camera_mass" value="0.01" />
+  <xacro:property name="laser_mass" value="0.047104" />
+  <xacro:property name="tof_mass" value="0.00022809989769616" />
+  <xacro:property name="ultrasound_mass" value="0.01" />
+  <xacro:property name="total_robot_mass" value="${base_mass + 2 * wheel_mass + caster_mass + camera_mass + laser_mass + tof_mass + 3 * ultrasound_mass}" />
+  <xacro:property name="wheel_radius" value="0.033" />
+  <xacro:property name="wheel_width" value="0.025" />
+  <!-- Keeps wheel bottoms at the footprint while lifting the chassis mesh 10 mm. -->
+  <xacro:property name="footprint_z_offset" value="${wheel_radius - wheel_z_offset}" /> <!-- = 0.0635; 10 mm chassis clearance -->
+
+  <link name="base_footprint" />
+  <joint name="base_footprint_joint" type="fixed">
+    <origin xyz="0 0 ${footprint_z_offset}" rpy="0 0 0" />
+    <parent link="base_footprint" /> <child link="base_link" />
+  </joint>
+ 
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.047802 -1.442E-06 0.044" rpy="0 0 0" />
+      <mass value="${base_mass}" />
+      <inertia ixx="0.00030779" ixy="-2.7098E-09" ixz="-4.7545E-07"
+               iyy="0.00099147" iyz="-1.2223E-09" izz="0.0011817" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/base_link.STL" /></geometry>
+      <material name=""><color rgba="0.75294 0.75294 0.75294 1" /></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/base_link.STL" /></geometry>
+    </collision>
+  </link>
+
+  <link name="left_wheel_Link">
+    <inertial>
+      <origin xyz="4.5089E-07 -0.00019915 -3.1633E-06" rpy="0 0 0" />
+      <mass value="${wheel_mass}" />
+      <inertia ixx="1.2944E-05" ixy="-5.0456E-11" ixz="-5.1481E-11"
+               iyy="2.3136E-05" iyz="3.5348E-10" izz="1.2944E-05" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/left_wheel_Link.STL" /></geometry>
+      <material name=""><color rgba="0.0 0.0 0.0 1" /></material>
+    </visual>
+    <collision>
+      <!-- Smooth tire contact; the STL above is retained for rendering. -->
+      <origin xyz="0 0 0" rpy="1.5708 0 0" />
+      <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}" /></geometry>
+    </collision>
+  </link>
+  <!-- Both drive joints use the same local Y axis and an unrotated frame. -->
+  <joint name="left_wheel_joint" type="continuous">
+    <origin xyz="${wheel_x_offset} ${wheel_half_track} ${wheel_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" /><child link="left_wheel_Link" /><axis xyz="0 1 0" />
+    <limit effort="${wheel_effort}" velocity="${wheel_velocity}" />
+    <dynamics damping="${wheel_damping}" friction="${joint_friction}" />
+  </joint>
+
+  <link name="right_wheel_Link">
+    <inertial>
+      <origin xyz="-2.7338E-06 -0.00019915 1.6534E-06" rpy="0 0 0" />
+      <mass value="${wheel_mass}" />
+      <inertia ixx="1.2944E-05" ixy="3.0559E-10" ixz="-1.6282E-10"
+               iyy="2.3136E-05" iyz="-1.848E-10" izz="1.2944E-05" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/right_wheel_Link.STL" /></geometry>
+      <material name=""><color rgba="0.0 0.0 0.0 1" /></material>
+    </visual>
+    <collision>
+      <!-- Smooth tire contact; the STL above is retained for rendering. -->
+      <origin xyz="0 0 0" rpy="1.5708 0 0" />
+      <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}" /></geometry>
+      
+    </collision>
+  </link>
+  <joint name="right_wheel_joint" type="continuous">
+    <origin xyz="${wheel_x_offset} -${wheel_half_track} ${wheel_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" /><child link="right_wheel_Link" /><axis xyz="0 1 0" />
+    <limit effort="${wheel_effort}" velocity="${wheel_velocity}" />
+    <dynamics damping="${wheel_damping}" friction="${joint_friction}" />
+  </joint>
+
+ 
+
+  <link name="caster_Link">
+    <inertial>
+      <origin xyz="0 6.5334E-17 0" rpy="0 0 0" />
+      <mass value="${caster_mass}" />
+      <inertia ixx="1.844E-07" ixy="3.2467E-25" ixz="-9.4423E-25"
+               iyy="3.0675E-07" iyz="2.8003E-25" izz="1.844E-07" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry><mesh filename="${mesh_dir}/caster_Link.STL" /></geometry>
+      <material name=""><color rgba="0.79216 0.81961 0.93333 1" /></material>
+    </visual>
+    <collision>
+      <!-- Shift the support sphere down to meet the floor with the caster mesh. -->
+      <origin xyz="0 0 -0.0075" rpy="0 0 0" />
+      <geometry><sphere radius="${caster_collision_radius}" /></geometry>
+    </collision>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <origin xyz="${caster_x_offset} 0 ${caster_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" /><child link="caster_Link" /><axis xyz="0 0 0" />
+  </joint>
+</robot>

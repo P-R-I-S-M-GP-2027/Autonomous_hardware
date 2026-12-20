@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<robot name="shell_car" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- ===================== camera ===================== -->
+  <xacro:property name="camera_mass" value="0.01" />
+  <xacro:property name="mesh_dir" value="package://autonomous_description/meshes" />
+  <xacro:property name="camera_x_offset" value="0.180476975203593" />
+  <xacro:property name="camera_z_offset" value="0.109873902191791" />
+
+  <link name="camera_Link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="${camera_mass}" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="${mesh_dir}/camera_Link.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="1 1 1 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="${mesh_dir}/camera_Link.STL" />
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="camera_joint" type="fixed">
+    <origin xyz="${camera_x_offset} 0 ${camera_z_offset}" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="camera_Link" />
+    <axis xyz="0.939692620785913 0 -0.342020143325657" />
+  </joint>
+
+  <gazebo reference="camera_Link">
+    <sensor type="camera" name="camera">
+      <topic>camera/image_raw</topic>
+      <pose>0 0 0 0 0.5 0</pose>
+      <update_rate>30</update_rate>
+      <always_on>true</always_on>
+      <camera>
+        <horizontal_fov>1.2</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.02</near>
+          <far>5.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+</robot>
