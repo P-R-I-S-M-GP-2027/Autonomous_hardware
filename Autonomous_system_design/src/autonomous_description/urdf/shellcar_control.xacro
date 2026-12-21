@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="shell_car">
 
-  <xacro:property name="serial_device" value="/dev/serial/by-id/esp32s3"/>
+  <xacro:property name="serial_device" value="/dev/ttyACM0"/>
   <xacro:property name="baud_rate" value="115200"/>
   <xacro:property name="timeout_ms" value="25"/>
 
