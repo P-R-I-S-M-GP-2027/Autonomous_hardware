@@ -92,7 +92,7 @@ bool MotorDriver::setup(
         {
             // Allow sensor initialization at boot without extending the control-loop timeout.
             std::string response;
-            timeout_ms_ = 200;
+            timeout_ms_ = 1000;
             for (int attempt = 0; attempt < 12; ++attempt)
             {
                 if (attempt > 0)

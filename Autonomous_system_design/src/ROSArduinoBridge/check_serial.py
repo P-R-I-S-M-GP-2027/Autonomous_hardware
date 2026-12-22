@@ -6,7 +6,7 @@ import serial
 
 
 def check(port):
-    with serial.Serial(port, 115200, timeout=.5, write_timeout=.5, exclusive=True) as link:
+    with serial.Serial(port, 115200, timeout=1.0, write_timeout=.5, exclusive=True) as link:
         time.sleep(2)
         boot = link.read_all()
         if boot:
