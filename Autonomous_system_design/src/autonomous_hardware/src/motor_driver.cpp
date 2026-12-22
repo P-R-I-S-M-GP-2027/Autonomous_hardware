@@ -90,7 +90,23 @@ bool MotorDriver::setup(
 
         if (require_handshake)
         {
-            const std::string response = trim_whitespace(send_msg("b"));
+            // Allow sensor initialization at boot without extending the control-loop timeout.
+            std::string response;
+            timeout_ms_ = 200;
+            for (int attempt = 0; attempt < 12; ++attempt)
+            {
+                if (attempt > 0)
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                    serial_port_.FlushInputBuffer();
+                }
+                response = trim_whitespace(send_msg("b"));
+                if (response == std::to_string(baud_rate))
+                {
+                    break;
+                }
+            }
+            timeout_ms_ = timeout_ms;
             if (response != std::to_string(baud_rate))
             {
                 std::cerr

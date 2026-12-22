@@ -1,0 +1,28 @@
+#!/bin/bash
+set -e
+cd "$(dirname "$0")"
+case "${1:-}" in
+  build|upload)
+    cdc=cdc
+    if [[ ${ESP_INTERFACE:-} == uart || ( -z ${ESP_INTERFACE:-} && -n ${2:-} && ${2:-} -ef /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93043141-if00 ) ]]; then
+      cdc=default
+    fi
+    board=esp32:esp32:esp32s3:CDCOnBoot=$cdc
+    echo "Building $board"
+    build=$(mktemp -d)
+    arduino-cli compile -j 3 --fqbn "$board" --build-path "$build" .
+    if [[ $1 == upload ]]; then
+      arduino-cli upload --fqbn "$board" --input-dir "$build" --port "${2:?Specify ESP32 port}" .
+    fi
+    ;;
+  run|test)
+    source /opt/ros/jazzy/setup.bash
+    if [[ $1 == test ]]; then
+      export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+      exec /usr/bin/python3 test_bridge.py
+    fi
+    shift
+    exec ./bridge.py --ros-args "$@"
+    ;;
+  *) echo "Usage: ./esp build | upload PORT | test | run [-p port:=PORT]"; exit 2 ;;
+esac

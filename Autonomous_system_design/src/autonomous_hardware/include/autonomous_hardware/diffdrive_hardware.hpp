@@ -71,18 +71,18 @@ private:
         std::string left_wheel_name{"left_wheel_joint"};
         std::string right_wheel_name{"right_wheel_joint"};
 
-        int enc_ticks_per_rev{2464};
+        int enc_ticks_per_rev{896};
 
         double pid_rate_hz{60.0};
 
-        int max_ticks_per_frame{100};
+        int max_ticks_per_frame{10};
 
         int left_encoder_sign{1};
         int right_encoder_sign{1};
 
-        std::string serial_device{"/dev/serial/by-id/esp32s3"};
+        std::string serial_device{"/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93043141-if00"};
         int baud_rate{115200};
-        int timeout_ms{100};
+        int timeout_ms{25};
     };
 
     Config config_;

@@ -6,9 +6,9 @@
   <xacro:property name="timeout_ms" value="25"/>
 
   <!-- ROSArduinoBridge config.h defines TICKS_PER_REV and PI_RATE_HZ for speed conversion. -->
-  <xacro:property name="enc_ticks_per_rev" value="2464"/>
+  <xacro:property name="enc_ticks_per_rev" value="896"/>
   <xacro:property name="pid_rate_hz" value="60.0"/>
-  <xacro:property name="max_ticks_per_frame" value="100"/>
+  <xacro:property name="max_ticks_per_frame" value="10"/>
 
   <!-- PROVISIONAL: verify motor/encoder directions on the physical robot. -->
   <xacro:property name="left_encoder_sign" value="1"/>
