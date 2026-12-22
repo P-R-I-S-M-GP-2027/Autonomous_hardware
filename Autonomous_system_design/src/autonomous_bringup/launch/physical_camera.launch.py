@@ -18,6 +18,7 @@ def generate_launch_description():
         parameters=[
             {
                 'video_device': video_device,
+                'pixel_format': 'YUYV',
                 'image_size': PythonExpression(
                     ['[int(', image_width, '), int(', image_height, ')]']
                 ),
@@ -34,7 +35,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
             'video_device',
-            default_value='/dev/video4',
+            default_value='/dev/video0',
             description='V4L2 video device path for the physical camera',
         ),
         DeclareLaunchArgument(

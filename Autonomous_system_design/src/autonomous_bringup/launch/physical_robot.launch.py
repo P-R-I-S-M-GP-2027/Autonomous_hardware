@@ -32,10 +32,6 @@ def generate_launch_description():
     motion_config = bringup_share / 'config' / 'config.yaml'
     ekf_config = bringup_share / 'config' / 'ekf.yaml'
 
-    video_device = LaunchConfiguration('video_device')
-    image_width = LaunchConfiguration('image_width')
-    image_height = LaunchConfiguration('image_height')
-    camera_frame_id = LaunchConfiguration('camera_frame_id')
 
     robot_description = ParameterValue(
         Command(['xacro ', str(model_file)]),
@@ -104,12 +100,6 @@ def generate_launch_description():
                 'physical_camera.launch.py',
             ])
         ),
-        launch_arguments={
-            'video_device': video_device,
-            'image_width': image_width,
-            'image_height': image_height,
-            'camera_frame_id': camera_frame_id,
-        }.items(),
     )
 
     twist_to_stamped = Node(
@@ -153,10 +143,6 @@ def generate_launch_description():
             'use_rviz', default_value=str(has_display).lower(),
             description='Start RViz when a display is available by default.',
         ),
-        DeclareLaunchArgument('video_device', default_value='/dev/video4'),
-        DeclareLaunchArgument('image_width', default_value='640'),
-        DeclareLaunchArgument('image_height', default_value='480'),
-        DeclareLaunchArgument('camera_frame_id', default_value='camera_Link'),
         robot_state_publisher,
         control_node,
         list_after_diff_drive,
