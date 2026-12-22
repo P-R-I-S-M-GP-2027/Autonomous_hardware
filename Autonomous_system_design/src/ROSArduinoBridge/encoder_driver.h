@@ -1,45 +1,58 @@
+/*
+ * ============================================================
+ *  encoder_driver.h: قراية العدادات من الـ Hiwonder
+ * ============================================================
+ *  نفس أسامي الدوال اللي في فيرموير صاحبتكم:
+ *    readEncoder(LEFT) / readEncoder(RIGHT)
+ *    resetEncoders()
+ *
+ *  الفرق: مفيش interrupts ولا PCNT. أسلاك الـ encoders متوصلة
+ *  في الـ Hiwonder، وهو بيعدّ، وإحنا بنقرا الرقم بس.
+ * ============================================================
+ */
 #pragma once
-#include <Arduino.h>
-#include "commands.h"
+#include "hiwonder.h"
 
-// Encoders (M1 = Right: GPIO 1/2, M2 = Left: GPIO 8/9)
-#define ENC_R_A 1
-#define ENC_R_B 2
-#define ENC_L_A 8
-#define ENC_L_B 9
+#define LEFT  0
+#define RIGHT 1
 
-volatile int32_t left_enc_pos  = 0;
-volatile int32_t right_enc_pos = 0;
+int32_t encBase[4] = {0, 0, 0, 0};   // قيمة العداد وقت آخر تصفير
+int32_t encLast[2] = {0, 0};          // آخر قراية ناجحة (لو قراية فشلت نرجعها)
 
-void IRAM_ATTR isrEncLeft() {
-  if (digitalRead(ENC_L_B)) left_enc_pos--;
-  else                      left_enc_pos++;
+// بيقرا الـ 4 عدادات الخام من الـ Hiwonder
+bool readRawCounts(int32_t out[4]) {
+  uint8_t b[16];
+  if (!hwRead(HW_REG_ENC_TOTAL, b, 16)) return false;
+  for (int i = 0; i < 4; i++) {
+    out[i] = (int32_t)((uint32_t)b[i * 4] | ((uint32_t)b[i * 4 + 1] << 8) |
+                       ((uint32_t)b[i * 4 + 2] << 16) | ((uint32_t)b[i * 4 + 3] << 24));
+  }
+  return true;
 }
 
-void IRAM_ATTR isrEncRight() {
-  if (digitalRead(ENC_R_B)) right_enc_pos--;
-  else                      right_enc_pos++;
+// بيقرا الشمال واليمين مع بعض في قراية واحدة (أسرع من مرتين)
+void readEncoders(int32_t& left, int32_t& right) {
+  int32_t raw[4];
+  if (readRawCounts(raw)) {
+    // الطرح بالـ uint32 بيتعامل صح لو العداد لفّ وعدّى أقصى رقم
+    encLast[LEFT]  = (int32_t)((uint32_t)raw[LEFT_CH - 1]  - (uint32_t)encBase[LEFT_CH - 1])  * LEFT_DIR;
+    encLast[RIGHT] = (int32_t)((uint32_t)raw[RIGHT_CH - 1] - (uint32_t)encBase[RIGHT_CH - 1]) * RIGHT_DIR;
+  }
+  left  = encLast[LEFT];
+  right = encLast[RIGHT];
 }
 
-inline void initEncoders() {
-  pinMode(ENC_L_A, INPUT_PULLUP);
-  pinMode(ENC_L_B, INPUT_PULLUP);
-  pinMode(ENC_R_A, INPUT_PULLUP);
-  pinMode(ENC_R_B, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(ENC_L_A), isrEncLeft, RISING);
-  attachInterrupt(digitalPinToInterrupt(ENC_R_A), isrEncRight, RISING);
+long readEncoder(int i) {
+  int32_t l, r;
+  readEncoders(l, r);
+  return (i == LEFT) ? l : r;
 }
 
-inline int32_t readEncoder(int i) {
-  noInterrupts();
-  int32_t val = (i == LEFT) ? left_enc_pos : right_enc_pos;
-  interrupts();
-  return val;
-}
-
-inline void resetEncoders() {
-  noInterrupts();
-  left_enc_pos  = 0;
-  right_enc_pos = 0;
-  interrupts();
+// مفيش أمر تصفير في الـ Hiwonder، فبنحفظ القيمة الحالية ونطرحها بعد كده
+void resetEncoders() {
+  int32_t raw[4];
+  if (readRawCounts(raw)) {
+    for (int i = 0; i < 4; i++) encBase[i] = raw[i];
+  }
+  encLast[LEFT] = encLast[RIGHT] = 0;
 }

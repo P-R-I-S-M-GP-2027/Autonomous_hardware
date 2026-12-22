@@ -73,7 +73,7 @@ private:
 
         int enc_ticks_per_rev{2464};
 
-        double pid_rate_hz{50.0};
+        double pid_rate_hz{60.0};
 
         int max_ticks_per_frame{100};
 
