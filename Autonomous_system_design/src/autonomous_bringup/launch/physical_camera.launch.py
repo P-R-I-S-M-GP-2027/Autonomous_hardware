@@ -1,6 +1,6 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo
+from launch.substitutions import LaunchConfiguration, PythonExpression, TextSubstitution
 from launch_ros.actions import Node
 
 
@@ -14,10 +14,13 @@ def generate_launch_description():
         package='v4l2_camera',
         executable='v4l2_camera_node',
         name='v4l2_camera',
+        namespace='camera',
         output='screen',
         parameters=[
             {
                 'video_device': video_device,
+                # Only advertise JPEG images for remote debugging.
+                'image_raw.enable_pub_plugins': TextSubstitution(text="[image_transport/compressed]"),
                 'pixel_format': 'YUYV',
                 'image_size': PythonExpression(
                     ['[int(', image_width, '), int(', image_height, ')]']
@@ -26,10 +29,28 @@ def generate_launch_description():
                 'use_sim_time': False,
             }
         ],
-        remappings=[
-            ('image_raw', '/camera/image_raw'),
-            ('camera_info', '/camera/camera_info'),
+    )
+
+    # Configure the format before the frame interval, since format changes
+    # can reset the interval. Release the device before the ROS driver opens it.
+    def start_camera(event, context):
+        if event.returncode:
+            return [
+                LogInfo(msg='Camera setup failed. Capture rate may differ from requested FPS.'),
+                v4l2_camera_node,
+            ]
+        return [v4l2_camera_node]
+
+    configure_camera = ExecuteProcess(
+        cmd=[
+            'v4l2-ctl', '--device', video_device,
+            ['--set-fmt-video=width=', image_width, ',height=', image_height,
+             ',pixelformat=YUYV'],
+            ['--set-parm=', LaunchConfiguration('camera_fps')],
+            '--get-fmt-video', '--get-parm',
         ],
+        output='screen',
+        on_exit=start_camera,
     )
 
     return LaunchDescription([
@@ -40,12 +61,12 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'image_width',
-            default_value='640',
+            default_value='320',
             description='Capture image width in pixels',
         ),
         DeclareLaunchArgument(
             'image_height',
-            default_value='480',
+            default_value='240',
             description='Capture image height in pixels',
         ),
         DeclareLaunchArgument(
@@ -53,5 +74,10 @@ def generate_launch_description():
             default_value='camera_Link',
             description='TF frame ID matching the physical camera mount link',
         ),
-        v4l2_camera_node,
+        DeclareLaunchArgument(
+            'camera_fps',
+            default_value='15',
+            description='Requested webcam capture rate in frames per second',
+        ),
+        configure_camera,
     ])

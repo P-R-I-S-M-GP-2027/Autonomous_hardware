@@ -93,7 +93,8 @@ def generate_launch_description():
     )
 
     camera_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
+        condition=IfCondition(LaunchConfiguration('debug_camera')),
+        launch_description_source=PythonLaunchDescriptionSource(
             PathJoinSubstitution([
                 FindPackageShare('autonomous_bringup'),
                 'launch',
@@ -123,7 +124,6 @@ def generate_launch_description():
     )
 
     # Keep the display and authorization cookie supplied by the SSH session.
-    has_display = bool(os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'))
     rviz_env = {}
     if os.getenv('SSH_CONNECTION') and os.getenv('DISPLAY'):
         rviz_env = {'QT_QPA_PLATFORM': 'xcb', 'QT_X11_NO_MITSHM': '1'}
@@ -140,8 +140,12 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument(
-            'use_rviz', default_value=str(has_display).lower(),
-            description='Start RViz when a display is available by default.',
+            'use_rviz', default_value='false',
+            description='Start RViz on the robot when explicitly enabled.',
+        ),
+        DeclareLaunchArgument(
+            'debug_camera', default_value='false',
+            description='Enable the compressed camera feed for debugging.',
         ),
         robot_state_publisher,
         control_node,
