@@ -1,8 +1,12 @@
+import os
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler
+from launch.actions import (
+    DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, RegisterEventHandler,
+)
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
@@ -70,8 +74,7 @@ def generate_launch_description():
         executable='spawner',
         arguments=[
             'diff_controller', '--controller-manager', '/controller_manager',
-            '--controller-ros-args', '--ros-args', '-r',
-            '/diff_controller/odom:=/odom',
+            '--controller-ros-args=--ros-args -r /diff_controller/odom:=/odom',
         ],
         output='screen',
     )
@@ -80,6 +83,16 @@ def generate_launch_description():
         OnProcessExit(
             target_action=joint_state_broadcaster_spawner,
             on_exit=[diff_drive_spawner],
+        )
+    )
+
+    list_after_diff_drive = RegisterEventHandler(
+        OnProcessExit(
+            target_action=diff_drive_spawner,
+            on_exit=[ExecuteProcess(
+                cmd=['ros2', 'control', 'list_controllers', '-c', '/controller_manager'],
+                output='screen',
+            )],
         )
     )
 
@@ -119,7 +132,15 @@ def generate_launch_description():
         output='screen',
     )
 
+    # Keep the display and authorization cookie supplied by the SSH session.
+    has_display = bool(os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'))
+    rviz_env = {}
+    if os.getenv('SSH_CONNECTION') and os.getenv('DISPLAY'):
+        rviz_env = {'QT_QPA_PLATFORM': 'xcb', 'QT_X11_NO_MITSHM': '1'}
+
     rviz = Node(
+        condition=IfCondition(LaunchConfiguration('use_rviz')),
+        additional_env=rviz_env,
         package='rviz2',
         executable='rviz2',
         arguments=['-d', str(rviz_file)],
@@ -128,14 +149,19 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'use_rviz', default_value=str(has_display).lower(),
+            description='Start RViz when a display is available by default.',
+        ),
         DeclareLaunchArgument('video_device', default_value='/dev/video4'),
         DeclareLaunchArgument('image_width', default_value='640'),
         DeclareLaunchArgument('image_height', default_value='480'),
         DeclareLaunchArgument('camera_frame_id', default_value='camera_Link'),
         robot_state_publisher,
         control_node,
-        joint_state_broadcaster_spawner,
+        list_after_diff_drive,
         start_diff_drive_after_joint_states,
+        joint_state_broadcaster_spawner,
         camera_launch,
         ekf_filter,
         twist_to_stamped,
