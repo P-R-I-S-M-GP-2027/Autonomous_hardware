@@ -38,6 +38,7 @@ char     lineBuf[48];
 int      lineLen = 0;
 uint32_t lastMotorCmdMs = 0;
 bool     moving = false;
+bool     busReady = false;
 
 // ================== تنفيذ الأمر ==================
 // line = الأمر كامل، زي "m 20 22"
@@ -46,6 +47,11 @@ void runCommand(char* line) {
   long arg1 = 0, arg2 = 0;
   // الأرقام اللي بعد الحرف (لو موجودة)
   int args = sscanf(line + 1, "%ld %ld", &arg1, &arg2);
+
+  if (!busReady && cmd != GET_BAUDRATE) {
+    Serial.println("ERR I2C_INIT");
+    return;
+  }
 
   switch (cmd) {
 
@@ -179,9 +185,16 @@ void handleSerial() {
 void setup() {
   Serial.begin(BAUDRATE);
 
-  Wire.begin(I2C_SDA, I2C_SCL);
-  Wire.setClock(I2C_CLOCK);
+  // Keep the serial diagnostic commands available even if the bus cannot start.
+  if (!Wire.begin(I2C_SDA, I2C_SCL, I2C_CLOCK)) {
+    while (true) {
+      handleSerial();
+      delay(1);
+    }
+  }
+  Wire.setTimeOut(10);  // Bound individual I2C waits when a peripheral stalls.
 
+  busReady = true;
   initMotorController();       // نوع الموتور واتجاه العداد
   moving = !stopMotors();
   if (moving) hwFound = false;

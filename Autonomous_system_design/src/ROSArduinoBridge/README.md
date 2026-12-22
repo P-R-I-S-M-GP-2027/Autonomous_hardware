@@ -1,6 +1,6 @@
 # ESP32-S3 Hiwonder bridge for ROS 2 Jazzy
 
-Use a USB data cable. Upload selects UART for the known QinHeng adapter 5C93043141 and native USB CDC otherwise. Use ESP_INTERFACE=uart ./esp build for a UART build or ESP_INTERFACE=usb to force native USB.
+Build and upload default to UART0 for the QinHeng USB-to-UART connector. For the native USB connector use ESP_INTERFACE=usb ./esp upload PORT instead. Use a data cable.
 The ZIP targets a different motor driver. Use the sketch in this directory.
 Arduino CLI needs esp32:esp32 and Pololu VL53L0X. The host needs Jazzy,
 rclpy, geometry_msgs, sensor_msgs, std_msgs and python3-serial.
@@ -11,6 +11,7 @@ Run from this folder. Replace /dev/ttyACM0 with the ESP port shown by
 ```bash
 ./esp test
 ./esp upload /dev/ttyACM0
+python3 check_serial.py /dev/ttyACM0
 ./esp run -p port:=/dev/ttyACM0
 ```
 

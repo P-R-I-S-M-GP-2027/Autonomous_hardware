@@ -3,10 +3,12 @@ set -e
 cd "$(dirname "$0")"
 case "${1:-}" in
   build|upload)
-    cdc=cdc
-    if [[ ${ESP_INTERFACE:-} == uart || ( -z ${ESP_INTERFACE:-} && -n ${2:-} && ${2:-} -ef /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93043141-if00 ) ]]; then
-      cdc=default
-    fi
+    # The robot uses the QinHeng USB-to-UART connector on both hosts.
+    case "${ESP_INTERFACE:-uart}" in
+      uart) cdc=default ;;
+      usb) cdc=cdc ;;
+      *) echo "ESP_INTERFACE must be uart or usb" >&2; exit 2 ;;
+    esac
     board=esp32:esp32:esp32s3:CDCOnBoot=$cdc
     echo "Building $board"
     build=$(mktemp -d)
