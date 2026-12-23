@@ -1,6 +1,6 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo
-from launch.conditions import UnlessCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import (
     LaunchConfiguration, PathJoinSubstitution, PythonExpression, TextSubstitution,
 )
@@ -36,15 +36,27 @@ def generate_launch_description():
         ],
     )
 
+    def lane_debug(condition=None):
+        return Node(
+            package='autonomous_nav',
+            executable='lane_debug',
+            condition=condition,
+            output='screen',
+            parameters=[PathJoinSubstitution([
+                FindPackageShare('autonomous_bringup'), 'config', 'lane_debug.yaml',
+            ])],
+        )
+
     # Configure the format before the frame interval, since format changes
     # can reset the interval. Release the device before the ROS driver opens it.
     def start_camera(event, context):
         if event.returncode:
-            return [
-                LogInfo(msg='Camera setup failed. Capture rate may differ from requested FPS.'),
-                v4l2_camera_node,
-            ]
-        return [v4l2_camera_node]
+            return [LogInfo(msg=[
+                'Camera setup failed on ', video_device,
+                '. Skipping capture and lane debug. Check device ownership with fuser -v ',
+                video_device, ' and supported modes with v4l2-ctl --list-formats-ext.',
+            ])]
+        return [v4l2_camera_node, lane_debug()]
 
     configure_camera = ExecuteProcess(
         condition=UnlessCondition(LaunchConfiguration('mock_hardware')),
@@ -88,12 +100,5 @@ def generate_launch_description():
         DeclareLaunchArgument('mock_hardware', default_value='false',
                               description='Use an external image publisher instead of V4L2.'),
         configure_camera,
-        Node(
-            package='autonomous_nav',
-            executable='lane_debug',
-            output='screen',
-            parameters=[PathJoinSubstitution([
-                FindPackageShare('autonomous_bringup'), 'config', 'lane_debug.yaml',
-            ])],
-        ),
+        lane_debug(condition=IfCondition(LaunchConfiguration('mock_hardware'))),
     ])
