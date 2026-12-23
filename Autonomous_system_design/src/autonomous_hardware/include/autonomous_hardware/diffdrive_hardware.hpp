@@ -57,9 +57,6 @@ public:
 private:
     const std::string kLeftWheelNameParam{"left_wheel_name"};
     const std::string kRightWheelNameParam{"right_wheel_name"};
-    const std::string kSerialDeviceParam{"serial_device"};
-    const std::string kBaudRateParam{"baud_rate"};
-    const std::string kTimeoutParam{"timeout_ms"};
     const std::string kEncTicksPerRevParam{"enc_ticks_per_rev"};
     const std::string kPidRateHzParam{"pid_rate_hz"};
     const std::string kMaxTicksPerFrameParam{"max_ticks_per_frame"};
@@ -73,16 +70,14 @@ private:
 
         int enc_ticks_per_rev{896};
 
-        double pid_rate_hz{60.0};
+        double pid_rate_hz{100.0};
 
-        int max_ticks_per_frame{10};
+        int max_ticks_per_frame{6};
 
         int left_encoder_sign{1};
         int right_encoder_sign{1};
 
-        std::string serial_device{"/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93043141-if00"};
-        int baud_rate{115200};
-        int timeout_ms{25};
+        std::string i2c_device{"/dev/i2c-1"};
     };
 
     Config config_;

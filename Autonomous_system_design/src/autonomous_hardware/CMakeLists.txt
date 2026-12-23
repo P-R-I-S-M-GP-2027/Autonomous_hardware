@@ -18,13 +18,10 @@ find_package(pluginlib REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 
-# Serial communication dependencies.
 find_package(Threads REQUIRED)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(SERIAL REQUIRED IMPORTED_TARGET libserial)
 
 # ------------------------------------------------------------
-# Library 1: Serial motor driver
+# Library 1: I2C motor driver
 # ------------------------------------------------------------
 add_library(autonomous_motor_driver SHARED
   src/motor_driver.cpp
@@ -37,8 +34,7 @@ target_include_directories(autonomous_motor_driver
 )
 
 target_link_libraries(autonomous_motor_driver
-  PUBLIC
-    PkgConfig::SERIAL
+  PRIVATE
     Threads::Threads
 )
 
@@ -64,7 +60,7 @@ ament_target_dependencies(autonomous_diffdrive_hardware
   rclcpp_lifecycle
 )
 
-# The hardware interface uses the serial driver.
+# The hardware interface uses the I2C driver.
 target_link_libraries(autonomous_diffdrive_hardware
   PUBLIC
     autonomous_motor_driver
@@ -114,5 +110,13 @@ pluginlib_export_plugin_description_file(
   hardware_interface
   autonomous_hardware.xml
 )
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_motor_driver test/test_motor_driver.cpp src/motor_driver.cpp)
+  target_include_directories(test_motor_driver PRIVATE include)
+  target_link_libraries(test_motor_driver Threads::Threads
+    -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=write)
+endif()
 
 ament_package()

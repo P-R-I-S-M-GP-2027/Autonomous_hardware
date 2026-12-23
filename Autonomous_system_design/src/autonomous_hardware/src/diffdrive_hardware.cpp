@@ -40,12 +40,7 @@ hardware_interface::CallbackReturn DiffDriveHardware::on_init(
             get_parameter(kLeftWheelNameParam, config_.left_wheel_name);
         config_.right_wheel_name =
             get_parameter(kRightWheelNameParam, config_.right_wheel_name);
-        config_.serial_device =
-            get_parameter(kSerialDeviceParam, config_.serial_device);
-        config_.baud_rate = std::stoi(
-            get_parameter(kBaudRateParam, std::to_string(config_.baud_rate)));
-        config_.timeout_ms = std::stoi(
-            get_parameter(kTimeoutParam, std::to_string(config_.timeout_ms)));
+        config_.i2c_device = get_parameter("i2c_device", config_.i2c_device);
         config_.enc_ticks_per_rev = std::stoi(get_parameter(
             kEncTicksPerRevParam, std::to_string(config_.enc_ticks_per_rev)));
         config_.pid_rate_hz = std::stod(
@@ -65,15 +60,10 @@ hardware_interface::CallbackReturn DiffDriveHardware::on_init(
         return hardware_interface::CallbackReturn::ERROR;
     }
 
-    const bool valid_baud =
-        (config_.baud_rate == 115200 || config_.baud_rate == 57600);
-
     if (config_.enc_ticks_per_rev <= 0 ||
         !std::isfinite(config_.pid_rate_hz) ||
-        config_.pid_rate_hz <= 0.0 ||
-        config_.timeout_ms <= 0 ||
-        config_.max_ticks_per_frame <= 0 ||
-        !valid_baud)
+        config_.pid_rate_hz != 100.0 || config_.max_ticks_per_frame <= 0 ||
+        config_.max_ticks_per_frame > 127)
     {
         RCLCPP_FATAL(logger_, "Invalid hardware configuration.");
         return hardware_interface::CallbackReturn::ERROR;
@@ -173,40 +163,15 @@ hardware_interface::CallbackReturn DiffDriveHardware::on_init(
         return hardware_interface::CallbackReturn::ERROR;
     }
 
-    RCLCPP_INFO(
-        logger_,
-        "Hardware parameters: device=%s baud=%d TPR=%d PID=%.2f Hz "
-        "max=%d ticks/frame signs=%+d/%+d",
-        config_.serial_device.c_str(),
-        config_.baud_rate,
-        config_.enc_ticks_per_rev,
-        config_.pid_rate_hz,
-        config_.max_ticks_per_frame,
-        config_.left_encoder_sign,
-        config_.right_encoder_sign);
-
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
 hardware_interface::CallbackReturn DiffDriveHardware::on_configure(
     const rclcpp_lifecycle::State & /*previous_state*/)
 {
-    RCLCPP_INFO(
-        logger_,
-        "Connecting to ESP32 on %s at %d baud...",
-        config_.serial_device.c_str(),
-        config_.baud_rate);
-
-    if (!motor_driver_.setup(
-            config_.serial_device,
-            config_.baud_rate,
-            config_.timeout_ms,
-            true))
+    if (!motor_driver_.setup(config_.i2c_device))
     {
-        RCLCPP_ERROR(
-            logger_,
-            "Could not connect to motor controller on %s.",
-            config_.serial_device.c_str());
+        RCLCPP_ERROR(logger_, "Hiwonder initialization failed on %s", config_.i2c_device.c_str());
         return hardware_interface::CallbackReturn::ERROR;
     }
 
@@ -221,7 +186,7 @@ hardware_interface::CallbackReturn DiffDriveHardware::on_configure(
     encoder_elapsed_s_ = 0.0;
     consecutive_read_failures_ = 0;
 
-    RCLCPP_INFO(logger_, "ESP32 connection established.");
+    RCLCPP_INFO(logger_, "Hiwonder connection established.");
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -267,7 +232,7 @@ hardware_interface::CallbackReturn DiffDriveHardware::on_activate(
 
     if (!motor_driver_.is_connected())
     {
-        RCLCPP_ERROR(logger_, "Cannot activate: ESP32 is disconnected.");
+        RCLCPP_ERROR(logger_, "Cannot activate: Hiwonder is disconnected.");
         return hardware_interface::CallbackReturn::ERROR;
     }
 
@@ -275,7 +240,7 @@ hardware_interface::CallbackReturn DiffDriveHardware::on_activate(
     {
         RCLCPP_ERROR(
             logger_,
-            "Motor controller did not acknowledge activation stop command.");
+            "Motor controller failed to apply activation stop command.");
         return hardware_interface::CallbackReturn::ERROR;
     }
 
@@ -295,12 +260,11 @@ hardware_interface::CallbackReturn DiffDriveHardware::on_deactivate(
     {
         RCLCPP_ERROR(
             logger_,
-            "Motor controller did not acknowledge deactivation stop command.");
+            "Motor controller failed to apply deactivation stop command.");
         return hardware_interface::CallbackReturn::ERROR;
     }
 
-    motor_driver_.close();
-    RCLCPP_INFO(logger_, "Hardware deactivated and serial port closed.");
+    RCLCPP_INFO(logger_, "Hardware deactivated.");
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -323,7 +287,13 @@ hardware_interface::return_type DiffDriveHardware::read(
     MotorDriver::Encoders encoders{};
     if (!motor_driver_.read_encoder_values(encoders))
     {
+        left_wheel_.vel_ = right_wheel_.vel_ = 0.0;
         ++consecutive_read_failures_;
+        if (!motor_driver_.set_motor_values(0, 0))
+        {
+            RCLCPP_ERROR(logger_, "Failed to stop after encoder read error.");
+            return hardware_interface::return_type::ERROR;
+        }
         if (consecutive_read_failures_ >= kMaxConsecutiveReadFailures)
         {
             RCLCPP_ERROR(
@@ -409,6 +379,12 @@ hardware_interface::return_type DiffDriveHardware::write(
         return hardware_interface::return_type::ERROR;
     }
 
+    // A missed feedback cycle must not be followed by a new motion command.
+    if (!encoder_initialized_ || consecutive_read_failures_ != 0)
+    {
+        return hardware_interface::return_type::OK;
+    }
+
     const auto to_ticks_per_frame =
         [this](double command_rad_s, const Wheel & wheel) -> int
     {
@@ -431,7 +407,7 @@ hardware_interface::return_type DiffDriveHardware::write(
 
     if (!motor_driver_.set_motor_values(left_target, right_target))
     {
-        RCLCPP_ERROR(logger_, "Motor command acknowledgement failed.");
+        RCLCPP_ERROR(logger_, "Motor write failed.");
         return hardware_interface::return_type::ERROR;
     }
 

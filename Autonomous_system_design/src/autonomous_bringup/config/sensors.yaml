@@ -1,0 +1,10 @@
+ultrasonic:
+  ros__parameters:
+    # BCM trigger, echo for left, center, right. Disabled until wired.
+    trigger_echo_bcm: [-1, -1, -1, -1, -1, -1]
+mpu6050:
+  ros__parameters:
+    gyro_z_bias: 0.0  # stationary Z rate in rad/s
+vl53l0x:
+  ros__parameters:
+    tof_bias_mm: 80

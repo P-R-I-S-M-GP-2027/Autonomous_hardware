@@ -7,7 +7,7 @@
 
     <description>
       ROS 2 hardware interface for the autonomous differential-drive robot.
-      Communicates with the ESP32 motor controller over a serial connection.
+    Drives the Hiwonder motor controller directly over I2C.
     </description>
 
   </class>

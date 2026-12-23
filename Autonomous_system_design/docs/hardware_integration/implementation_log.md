@@ -1,47 +1,78 @@
-# Autonomous Robot Hardware Integration
+# Direct Raspberry Pi hardware setup
 
-## Objective
-Implement a ROS 2 differential-drive hardware controller
-for the autonomous robot using an ESP32.
+Enable I²C and give the ROS user access to /dev/i2c-1 and the GPIO chip.
+The physical launch expects the following devices on the Pi header.
 
-## Reference
-EDGES hardware integration workflow.
+| Device | Connection | ROS interface |
+| --- | --- | --- |
+| Hiwonder JGB37 controller | I²C 0x34, M1 left and M2 right | ros2_control wheel joints |
+| MPU6050 aligned with base_link | I²C 0x68 | /imu (Imu) |
+| VL53L0X | I²C 0x29 | /tof/range (Range) |
+| Three ultrasonic sensors | BCM trigger and echo pairs | /ultrasound/front_left, /ultrasound/front, /ultrasound/front_right (Range) |
 
-## Planned architecture
-Lane Follower
-    -> diff_drive_controller
-    -> ros2_control hardware interface
-    -> ESP32 communication layer
-    -> Motor drivers
-    -> Wheels
+Use BCM 2 and 3 for SDA and SCL. Use 3.3 V compatible signals and a common
+ground. Level-shift 5 V echo signals before connecting to Pi inputs.
+See the [GPIO Zero distance sensor wiring guide](https://gpiozero.readthedocs.io/en/stable/api_input.html#distancesensor).
 
-Encoder feedback:
-ESP32
-    -> Communication layer
-    -> Hardware interface
-    -> diff_drive_controller
-    -> Odometry
+Set trigger_echo_bcm in src/autonomous_bringup/config/sensors.yaml to six
+distinct BCM numbers in left, center, right order, trigger first in each
+pair. The default leaves sonar disabled. Check the inherited 80 mm ToF
+correction and set gyro_z_bias to the stationary Z rate in rad/s.
+The EKF uses yaw rate only from the IMU.
 
-## Robot parameters
-Wheel radius: 0.033 m
-Wheel separation: 0.13694 m
+## Run on the Pi
 
-Left wheel joint: left_wheel_joint
-Right wheel joint: right_wheel_joint
+Install the ROS workspace dependencies and a GPIO Zero pin factory such as
+python3-lgpio. Install the Python drivers in the environment used by the
+ROS scripts. For a virtual environment use the system Python with
+--system-site-packages and build with that interpreter.
 
-## Implementation decisions
-- Preserve the existing Gazebo simulation.
-- Develop a separate physical hardware integration.
-- Keep ESP32 communication isolated from the ROS 2 controller.
-- Confirm serial protocol against the reference implementation.
-- Do not assume micro-ROS is required.
+```bash
+source /opt/ros/jazzy/setup.bash
+python3 -m pip install -r src/autonomous_bringup/requirements.txt
+python3 "$(command -v colcon)" build --symlink-install
+source install/setup.bash
+ros2 launch autonomous_bringup physical_robot.launch.py
+```
 
-## Progress
-- [x] Project structure created
-- [ ] Serial communication layer
-- [ ] Wheel conversion utilities
-- [ ] ros2_control hardware plugin
-- [ ] Physical robot description
-- [ ] Controller configuration
-- [ ] ESP32 firmware integration
-- [ ] Build and validation
+Verify wheel direction and counts with wheels raised. The configuration
+assumes 896 ticks per revolution and limits speed to 6 ticks per 10 ms.
+The controller uses a wheel radius of 0.03425 m and separation of 0.173 m.
+The in-process watchdog requests zero speed after one second without writes.
+It cannot stop motors after process or bus failure. Provide an independent
+motor cutoff before powered testing.
+
+## Check the stack without devices
+
+Use a separate ROS domain from any running robot.
+
+```bash
+export ROS_DOMAIN_ID=84
+ros2 launch autonomous_bringup physical_robot.launch.py mock_hardware:=true
+```
+
+This uses simulated wheel feedback, stationary IMU readings and fixed
+one-metre ranges. The camera stays off by default. Check for both
+controllers reporting active and for messages on /odometry/filtered.
+
+## Run all package tests
+
+From the workspace root with ROS Jazzy sourced, run
+
+```bash
+colcon build --symlink-install
+source install/setup.bash
+colcon test --return-code-on-test-failure
+colcon test-result --verbose
+```
+
+The bringup tests run `python3 tools/check_mock_stack.py`, which can also
+run alone. It launches the default nine nodes including both controllers
+with mock hardware. It checks controller activation, ten message streams,
+forward motion in wheel and filtered odometry, and braking after commands
+stop. Localhost ROS discovery must be available. The test selects a random
+domain from 10 through 99. Run it on a host without active physical robot
+nodes because the controller output topic is shared within a domain.
+
+Optional camera and RViz processes stay off. The mock test does not validate
+physical wiring, motor direction, or sensor calibration.

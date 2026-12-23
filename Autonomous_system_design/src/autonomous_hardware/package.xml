@@ -8,7 +8,7 @@
 
   <description>
     ROS 2 ros2_control hardware interface for the autonomous differential-drive robot.
-    Provides serial communication with the ESP32 motor controller.
+    Drives the Hiwonder motor controller directly over I2C.
   </description>
 
   <maintainer email="maintainer@example.com">Autonomous System Design Team</maintainer>
@@ -17,8 +17,6 @@
   <!-- Build system -->
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <!-- CMake serial-library discovery -->
-  <build_depend>pkg-config</build_depend>
 
   <!-- ROS 2 hardware interface -->
   <depend>hardware_interface</depend>
@@ -26,14 +24,13 @@
   <depend>rclcpp</depend>
   <depend>rclcpp_lifecycle</depend>
 
-  <!-- Serial communication -->
-  <depend>libserial-dev</depend>
 
   <!-- Runtime controller infrastructure -->
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>diff_drive_controller</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>
 
+  <test_depend>ament_cmake_gtest</test_depend>
   <export>
     <build_type>ament_cmake</build_type>
   </export>
