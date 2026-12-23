@@ -68,3 +68,18 @@ def test_center_obstacle_and_blocked_sides():
     assert node.direction() is None
     node.range_callback('front_left', Range(max_range=4.0, range=float('nan')))
     assert node.direction() is None
+
+
+def test_tof_contributes_to_steering():
+    node = TwistToStamped.__new__(TwistToStamped)
+    node.stop_mm = 140
+    node.trigger_mm = 850
+    node.forward = False
+    node.turn = 0
+    node.ranges = {}
+    for side in ('front_left', 'front', 'front_right'):
+        node.range_callback(side, Range(max_range=4.0, range=1.0))
+    node.range_callback('tof', Range(max_range=2.0, range=0.85))
+    assert node.direction() == 1
+    node.range_callback('tof', Range(max_range=2.0, range=0.14))
+    assert node.direction() is None

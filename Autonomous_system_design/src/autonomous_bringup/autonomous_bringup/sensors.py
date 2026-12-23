@@ -87,8 +87,8 @@ def configure_tof(node, mock=False):
 
     def sample():
         distance = 1.0 if mock else (sensor.range - bias) / 1000.0
-        if 0.03 <= distance <= 2.0:
-            publish(distance)
+        if distance <= 2.0:
+            publish(max(0.03, distance))
 
     sensor_timer(node, 0.1, sample)
 

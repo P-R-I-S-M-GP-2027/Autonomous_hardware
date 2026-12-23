@@ -55,6 +55,10 @@ class TwistToStamped(Node):
                 self.ranges[side] = (0, 0)
                 self.create_subscription(
                     Range, '/ultrasound/' + side, partial(self.range_callback, side), 1)
+            if self.declare_parameter('use_tof', False).value:
+                self.ranges['tof'] = (0, 0)
+                self.create_subscription(
+                    Range, '/tof/range', partial(self.range_callback, 'tof'), 1)
             self.create_timer(0.05, self.check_clearance)
 
         self.subscription = self.create_subscription(
@@ -85,6 +89,8 @@ class TwistToStamped(Node):
             return None
         left, center, right = (self.ranges[key][0] for key in
                                ('front_left', 'front', 'front_right'))
+        if 'tof' in self.ranges:
+            center = min(center, self.ranges['tof'][0])
         if min(left, center, right) > self.trigger_mm:
             return 0
         if max(left, right) <= self.trigger_mm:

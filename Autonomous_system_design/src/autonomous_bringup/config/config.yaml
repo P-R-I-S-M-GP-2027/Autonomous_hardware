@@ -30,6 +30,7 @@ lane_follower_node:
     tof_pose: [0.15346, 0.0, 0.0]
 
     # ---- Driving & Lane-Following Controller ----
+    drive_speed: 0.08             # physical lane_driver speed in m/s
     linear_speed: 0.35
     slow_speed: 0.22
     lane_change_speed: 0.25

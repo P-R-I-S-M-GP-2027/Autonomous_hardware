@@ -81,3 +81,32 @@ nodes because the controller output topic is shared within a domain.
 
 Optional camera and RViz processes stay off. The mock test does not validate
 physical wiring, motor direction, or sensor calibration.
+
+## Opt-in physical lane following
+
+The normal launch and debug_camera:=true alone leave autonomous driving off.
+The following command enables motion and the compressed camera. Test with wheels
+raised and an independent cutoff available. Use a single velocity command source.
+
+```bash
+ros2 launch autonomous_bringup physical_robot.launch.py autonomous:=true use_rviz:=false
+```
+
+The lane driver reads /camera/image_raw/compressed directly. It looks for two
+dark tape markings bracketing the center in a 640 by 480 normalized image.
+It uses the lane_follower_node section of config.yaml for ROI, tape dimensions,
+kp_px, max_angular, drive_speed (0.08 m/s), startup_delay and track_length_m.
+It uses EKF position for a displacement limit from the starting point. It does
+not implement the simulation's scripted lane changes or distance along a curve.
+The velocity bridge steers around nearby objects using the nearest front sonar
+or ToF reading and both side sonars. Its thresholds are in sensors.yaml.
+
+The driver sends zero velocity if the lane is ambiguous, a range is at or below
+140 mm, or any required input expires. Timeouts are 0.6 s for each sonar and
+0.4 s for JPEG, ToF, IMU, wheel odometry and EKF odometry. Motion can resume
+automatically after two continuous seconds of valid readings. A missing camera
+or out-of-range ToF may therefore keep the robot stationary.
+
+Run `python3 tools/check_lane_pipeline.py` after sourcing the built workspace
+to verify the command, controller and odometry with mock hardware, synthetic
+JPEGs and interrupted sensor streams. This test uses a separate local ROS domain.

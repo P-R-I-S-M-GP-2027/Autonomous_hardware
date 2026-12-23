@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'lane_driver = autonomous_nav.lane_driver:main',
             'twist_to_stamped = autonomous_nav.twist_to_stamped:main',
         ],
     },

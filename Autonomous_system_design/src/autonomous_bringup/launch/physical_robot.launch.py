@@ -110,6 +110,17 @@ def generate_launch_description():
         ),
     )
 
+    lane_driver = Node(
+        condition=IfCondition(LaunchConfiguration('autonomous')),
+        package='autonomous_nav',
+        executable='lane_driver',
+        name='lane_follower_node',
+        output='screen',
+        parameters=[str(bringup_share / 'config' / 'config.yaml'), {
+            'cmd_vel_topic': LaunchConfiguration('cmd_vel_topic'),
+        }],
+    )
+
     twist_to_stamped = Node(
         package='autonomous_nav',
         executable='twist_to_stamped',
@@ -117,6 +128,7 @@ def generate_launch_description():
         output='screen',
         parameters=[str(bringup_share / 'config' / 'sensors.yaml'), {
             'input_topic': LaunchConfiguration('cmd_vel_topic'),
+            'use_tof': ParameterValue(LaunchConfiguration('autonomous'), value_type=bool),
             'output_topic': '/diff_controller/cmd_vel',
             'frame_id': 'base_footprint',
         }],
@@ -156,7 +168,11 @@ def generate_launch_description():
             description='Start RViz on the robot when explicitly enabled.',
         ),
         DeclareLaunchArgument(
-            'debug_camera', default_value='false',
+            'autonomous', default_value='false', choices=['true', 'false'],
+            description='Enable autonomous lane driving with fresh sensor inputs.',
+        ),
+        DeclareLaunchArgument(
+            'debug_camera', default_value=LaunchConfiguration('autonomous'),
             description='Enable the compressed camera feed for debugging.',
         ),
         robot_state_publisher,
@@ -165,6 +181,7 @@ def generate_launch_description():
         start_diff_drive_after_joint_states,
         joint_state_broadcaster_spawner,
         camera_launch,
+        lane_driver,
         *sensors,
         ekf_filter,
         twist_to_stamped,
