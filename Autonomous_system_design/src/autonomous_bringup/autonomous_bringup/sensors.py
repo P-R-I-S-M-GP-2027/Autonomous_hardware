@@ -1,6 +1,10 @@
 """Direct Raspberry Pi sensor publishers, each in its own ROS process."""
 
+from collections import deque
+import errno
 import math
+from threading import current_thread
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -35,6 +39,17 @@ def sensor_timer(node, period, sample):
     node.create_timer(period, read)
 
 
+def read_imu(sensor):
+    """Retry a transient I2C error once, always acquiring both fields together."""
+    try:
+        return sensor.gyro, sensor.acceleration
+    except OSError as exc:
+        if exc.errno not in (errno.EIO, errno.EREMOTEIO):
+            raise
+        time.sleep(0.001)
+        return sensor.gyro, sensor.acceleration
+
+
 def configure_imu(node, mock=False):
     if not mock:
         import adafruit_mpu6050
@@ -49,10 +64,13 @@ def configure_imu(node, mock=False):
         msg.orientation_covariance[0] = -1.0
         gyro = msg.angular_velocity
         accel = msg.linear_acceleration
-        gyro.x, gyro.y, gyro.z = (0.0, 0.0, 0.0) if mock else sensor.gyro
-        if not mock:
+        if mock:
+            accel.z = 9.81
+        else:
+            rates, acceleration = read_imu(sensor)
+            gyro.x, gyro.y, gyro.z = rates
             gyro.z -= bias
-        accel.x, accel.y, accel.z = (0.0, 0.0, 9.81) if mock else sensor.acceleration
+            accel.x, accel.y, accel.z = acceleration
         msg.header.stamp = node.get_clock().now().to_msg()
         output.publish(msg)
 
@@ -87,10 +105,39 @@ def configure_tof(node, mock=False):
 
     def sample():
         distance = 1.0 if mock else (sensor.range - bias) / 1000.0
-        if distance <= 2.0:
+        if not math.isfinite(distance) or distance > 2.0:
+            publish(math.nan)
+            node.get_logger().warning('ToF out of range', throttle_duration_sec=5.0)
+        else:
             publish(max(0.03, distance))
 
     sensor_timer(node, 0.1, sample)
+
+
+def make_sonar(trigger, echo):
+    """Capture individual GPIO Zero worker results before its queue drops missed echoes."""
+    from gpiozero import DistanceSensor
+
+    class Sonar(DistanceSensor):
+        def __init__(self):
+            self.latest = deque(maxlen=1)
+            super().__init__(echo=echo, trigger=trigger, max_distance=4.0,
+                             queue_len=1, partial=True)
+
+        def close(self):
+            # Stop pending pings before GPIO Zero releases the trigger pin.
+            worker = getattr(self, '_queue', None)
+            if worker and worker.is_alive() and worker is not current_thread():
+                worker.stop()
+            super().close()
+
+        def _read(self):
+            fraction = super()._read()
+            distance = None if fraction is None else fraction * self.max_distance
+            self.latest.append((time.monotonic(), distance))
+            return fraction
+
+    return Sonar()
 
 
 def configure_sonar(node, mock=False):
@@ -101,21 +148,30 @@ def configure_sonar(node, mock=False):
             return False
         if len(pins) != 6 or len(set(pins)) != 6 or not set(pins) <= set(range(4, 28)):
             raise ValueError('Choose six distinct BCM pins from 4 through 27 in sensors.yaml')
-        from gpiozero import DistanceSensor
         bias_m = node.declare_parameter('ultrasonic_bias_mm', 0).value / 1000.0
 
     for index, location in enumerate(('front_left', 'front', 'front_right')):
         sensor = None
         if not mock:
             trigger, echo = pins[2 * index:2 * index + 2]
-            sensor = DistanceSensor(echo=echo, trigger=trigger, max_distance=4.0, queue_len=1)
+            sensor = make_sonar(trigger, echo)
         publish = range_output(node, '/ultrasound/' + location, f'ult{index + 1}_Link',
                                Range.ULTRASOUND, math.radians(30), 0.02, 4.0)
 
-        def sample(device=sensor, output=publish):
-            distance = 1.0 if mock else device.distance
-            if distance is not None and 0.0 <= distance <= 4.0:
-                output(distance if mock else max(0.02, distance - bias_m))
+        def sample(device=sensor, output=publish, side=location):
+            if mock:
+                output(1.0)
+                return
+            try:
+                stamp, distance = device.latest.pop()
+            except IndexError:
+                return  # No new ping. Never refresh an old measurement.
+            if (distance is None or not 0.0 <= distance <= 4.0
+                    or time.monotonic() - stamp > 0.2):
+                output(math.nan)
+                node.get_logger().warning(f'Invalid sonar echo: {side}', throttle_duration_sec=3.0)
+            else:
+                output(max(0.02, distance - bias_m))
 
         node.create_timer(0.2, sample)
 

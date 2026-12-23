@@ -33,7 +33,8 @@ source install/pi/setup.bash
 python3 /usr/bin/colcon test --base-paths src --build-base build/pi \
     --install-base install/pi --executor sequential
 python3 /usr/bin/colcon test-result --test-result-base build/pi --verbose
-for device in /dev/i2c-1 /dev/gpiochip0 /dev/video0; do
+# The laptop owns the camera in this deployment.
+for device in /dev/i2c-1 /dev/gpiochip0; do
     if [[ ! -r $device || ! -w $device ]]; then
         echo "Check device availability and user access for $device" >&2
     fi

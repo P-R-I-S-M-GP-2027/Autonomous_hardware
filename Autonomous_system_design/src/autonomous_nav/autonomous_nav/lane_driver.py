@@ -7,6 +7,7 @@ import time
 from geometry_msgs.msg import Twist, Vector3Stamped
 from nav_msgs.msg import Odometry
 import rclpy
+from rclpy.impl.implementation_singleton import rclpy_implementation as _rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, Range
@@ -106,7 +107,13 @@ def main(args=None):
     except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
-        if rclpy.ok():
-            node.output.publish(Twist())
-        node.destroy_node()
-        rclpy.try_shutdown()
+        try:
+            if rclpy.ok():
+                node.output.publish(Twist())
+        except _rclpy.RCLError:
+            # SIGINT can invalidate the context between ok() and publish().
+            if rclpy.ok():
+                raise
+        finally:
+            node.destroy_node()
+            rclpy.try_shutdown()

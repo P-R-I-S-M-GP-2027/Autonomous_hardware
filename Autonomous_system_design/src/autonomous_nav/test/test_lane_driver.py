@@ -1,6 +1,7 @@
 import math
 from unittest.mock import MagicMock
 
+from autonomous_nav import lane_driver
 from autonomous_nav.lane_driver import LaneDriver
 from autonomous_nav.lane_vision import LaneVision
 import cv2
@@ -75,3 +76,22 @@ def test_remote_measurement():
         node.receive('camera', node.camera, msg)
         assert node.deadlines['camera'] == 0
     assert node.output.publish.call_count == 3
+
+
+@pytest.mark.parametrize('context_alive', [False, True])
+def test_shutdown_publish_race(monkeypatch, context_alive):
+    ros = MagicMock()
+    ros.ok.side_effect = [True, context_alive]
+    node = MagicMock()
+    error = lane_driver._rclpy.RCLError
+    node.output.publish.side_effect = error('publish failed')
+    monkeypatch.setattr(lane_driver, 'rclpy', ros)
+    monkeypatch.setattr(lane_driver, 'LaneDriver', lambda: node)
+    if context_alive:
+        with pytest.raises(error):
+            lane_driver.main()
+    else:
+        lane_driver.main()
+    assert node.output.publish.call_args.args[0].linear.x == 0.0
+    node.destroy_node.assert_called_once()
+    ros.try_shutdown.assert_called_once()
