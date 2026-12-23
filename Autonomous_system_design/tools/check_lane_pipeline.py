@@ -83,6 +83,10 @@ def main():
     topic = '/test_' + uuid4().hex
     rclpy.init()
     node = rclpy.create_node('check_lane_pipeline')
+    laptop = subprocess.Popen([
+        'ros2', 'launch', 'autonomous_bringup', 'laptop_camera.launch.py',
+        'start_camera:=false',
+    ], start_new_session=True)
     process = subprocess.Popen([
         'ros2', 'launch', 'autonomous_bringup', 'physical_robot.launch.py',
         'mock_hardware:=true', 'autonomous:=true', 'debug_camera:=false',
@@ -91,14 +95,15 @@ def main():
     try:
         check(node, process, topic)
     finally:
-        if process.poll() is None:
-            process.send_signal(signal.SIGINT)
-        try:
-            process.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            raise
+        for child in (laptop, process):
+            if child.poll() is None:
+                child.send_signal(signal.SIGINT)
+        for child in (laptop, process):
+            try:
+                child.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
         node.destroy_node()
         rclpy.try_shutdown()
 

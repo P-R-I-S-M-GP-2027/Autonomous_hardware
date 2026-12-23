@@ -1,19 +1,41 @@
 import os
 from pathlib import Path
+import re
+import shlex
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
-    DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler,
+    DeclareLaunchArgument, ExecuteProcess, OpaqueFunction, RegisterEventHandler,
     Shutdown,
 )
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
-from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
-from launch_ros.substitutions import FindPackageShare
+
+
+def start_laptop(context):
+    host = LaunchConfiguration('laptop_host').perform(context)
+    if not host:
+        return []
+    if not re.fullmatch(r'(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9.-]*', host):
+        raise ValueError('Use a laptop SSH alias or user@hostname')
+    domain = int(os.environ.get('ROS_DOMAIN_ID', '0'))
+    command = (
+        'set -e; cd "$HOME/Autonomous_hardware/Autonomous_system_design"; '
+        'source install/setup.bash; '
+        f'export ROS_DOMAIN_ID={domain}; '
+        'exec ros2 launch autonomous_bringup laptop_camera.launch.py'
+    )
+    return [ExecuteProcess(
+        cmd=['ssh', '-tt', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+             '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=5',
+             host, 'bash -c ' + shlex.quote(command)],
+        output='screen',
+        on_exit=Shutdown(reason='Laptop camera session ended'),
+    )]
 
 
 def generate_launch_description():
@@ -99,17 +121,6 @@ def generate_launch_description():
         joint_state_broadcaster_spawner, 'Joint state broadcaster', diff_drive_spawner)
     check_diff_drive = after_success(diff_drive_spawner, 'Differential drive controller')
 
-    camera_launch = IncludeLaunchDescription(
-        condition=IfCondition(LaunchConfiguration('debug_camera')),
-        launch_description_source=PythonLaunchDescriptionSource(
-            PathJoinSubstitution([
-                FindPackageShare('autonomous_bringup'),
-                'launch',
-                'physical_camera.launch.py',
-            ])
-        ),
-    )
-
     lane_driver = Node(
         condition=IfCondition(LaunchConfiguration('autonomous')),
         package='autonomous_nav',
@@ -172,15 +183,20 @@ def generate_launch_description():
             description='Enable autonomous lane driving with fresh sensor inputs.',
         ),
         DeclareLaunchArgument(
+            'laptop_host', default_value='',
+            description='SSH destination. Omit when laptop_camera is running.',
+        ),
+        DeclareLaunchArgument(
             'debug_camera', default_value=LaunchConfiguration('autonomous'),
-            description='Enable the compressed camera feed for debugging.',
+            description='Start laptop capture via SSH if laptop_host is provided.',
         ),
         robot_state_publisher,
         control_node,
         check_diff_drive,
         start_diff_drive_after_joint_states,
         joint_state_broadcaster_spawner,
-        camera_launch,
+        OpaqueFunction(function=start_laptop,
+                       condition=IfCondition(LaunchConfiguration('debug_camera'))),
         lane_driver,
         *sensors,
         ekf_filter,

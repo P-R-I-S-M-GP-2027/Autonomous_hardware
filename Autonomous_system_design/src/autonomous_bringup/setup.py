@@ -13,6 +13,7 @@ setup(
         ('share/' + package_name + '/launch',
             [
                 'launch/physical_camera.launch.py',
+                'launch/laptop_camera.launch.py',
                 'launch/physical_robot.launch.py',
             ]),
         ('share/' + package_name + '/config',

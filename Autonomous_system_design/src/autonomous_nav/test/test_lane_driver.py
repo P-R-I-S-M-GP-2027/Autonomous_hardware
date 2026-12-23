@@ -1,7 +1,10 @@
+import math
 from unittest.mock import MagicMock
 
 from autonomous_nav.lane_driver import LaneDriver
+from autonomous_nav.lane_vision import LaneVision
 import cv2
+from geometry_msgs.msg import Vector3Stamped
 import numpy as np
 import pytest
 from sensor_msgs.msg import CompressedImage, Range
@@ -21,18 +24,18 @@ def driver():
 
 def test_camera():
     node = driver()
-    assert not node.camera(CompressedImage())
+    assert math.isnan(LaneVision.error_px(node, CompressedImage()))
     frame = np.full((240, 320, 3), 255, dtype=np.uint8)
 
     def detect():
-        return node.camera(CompressedImage(data=cv2.imencode('.jpg', frame)[1].tobytes()))
+        jpeg = cv2.imencode('.jpg', frame)[1].tobytes()
+        return LaneVision.error_px(node, CompressedImage(data=jpeg))
 
-    assert not detect()
+    assert math.isnan(detect())
     frame[:, 20:36] = 0
-    assert not detect()
+    assert math.isnan(detect())
     frame[:, 234:250] = 0
-    assert detect()
-    assert node.error > 0
+    assert detect() > 0
 
 
 @pytest.mark.parametrize('distance', [0.14, 0.01, float('inf'), float('nan'), 4.1])
@@ -49,3 +52,26 @@ def test_stale_input_stops_immediately():
     node.receive('tof', node.clear, Range(range=1.0, max_range=4.0))
     assert node.deadlines['tof'] == 0
     assert node.output.publish.call_args.args[0].linear.x == 0
+
+
+def test_remote_measurement():
+    node = driver()
+    node.output = MagicMock()
+    node.deadlines = {'camera': 0}
+    node.get_clock = MagicMock()
+    node.get_clock().now().nanoseconds = 10**9
+    msg = Vector3Stamped()
+    msg.header.stamp.sec = 1
+    msg.vector.x = 25.0
+    node.receive('camera', node.camera, msg)
+    assert node.error == 25.0
+    assert node.deadlines['camera'] > 0
+    msg.vector.x = math.nan
+    node.receive('camera', node.camera, msg)
+    assert node.deadlines['camera'] == 0
+    msg.vector.x = 0.0
+    for stamp in (0, 2):
+        msg.header.stamp.sec = stamp
+        node.receive('camera', node.camera, msg)
+        assert node.deadlines['camera'] == 0
+    assert node.output.publish.call_count == 3

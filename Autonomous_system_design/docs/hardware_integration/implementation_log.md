@@ -84,15 +84,46 @@ physical wiring, motor direction, or sensor calibration.
 
 ## Opt-in physical lane following
 
-The normal launch and debug_camera:=true alone leave autonomous driving off.
-The following command enables motion and the compressed camera. Test with wheels
-raised and an independent cutoff available. Use a single velocity command source.
+The camera connects to the laptop. Position it so it moves with the robot
+and sees both tape markings. Use the same ROS domain on both computers, with
+synchronized clocks and ROS discovery enabled across the LAN. Rebuild and
+source the updated workspace on each machine. RViz stays off by default.
+
+For a persistent camera session, run this on the laptop first.
 
 ```bash
-ros2 launch autonomous_bringup physical_robot.launch.py autonomous:=true use_rviz:=false
+source install/setup.bash
+export ROS_DOMAIN_ID=42
+ros2 launch autonomous_bringup laptop_camera.launch.py
 ```
 
-The lane driver reads /camera/image_raw/compressed directly. It looks for two
+Then run this on the Pi. Keep the wheels raised for initial checks and
+have a motor cutoff available. Use only one command source.
+
+```bash
+source install/pi/setup.bash  # use install/setup.bash for a regular colcon build
+export ROS_DOMAIN_ID=42
+ros2 launch autonomous_bringup physical_robot.launch.py autonomous:=true
+```
+
+Alternatively, skip the persistent session and append
+`laptop_host:=user@laptop` to the Pi command. This uses an existing verified
+SSH key login and the laptop workspace at
+`~/Autonomous_hardware/Autonomous_system_design/install/setup.bash`.
+The Pi passes its domain ID to that session. Ending the SSH session shuts
+down the robot launch. Do not start both laptop sessions at once.
+Use `mock_hardware:=true` to test without powering the wheels.
+Without autonomous mode, debug_camera:=true plus laptop_host starts only
+the camera side of this feature, leaving driving under external control.
+
+The laptop lane_vision subscriber decodes /camera/image_raw/compressed.
+It publishes /lane/offset_px (geometry_msgs/Vector3Stamped) with the
+original frame timestamp, horizontal offset in vector.x and NaN for a
+missing lane. The Pi subscribes to this offset and reads its own sensors.
+A frame older than 400 ms or more than 50 ms in the future is rejected.
+The Pi does not need a video device or a JPEG subscription.
+
+The laptop vision node looks for two
 dark tape markings bracketing the center in a 640 by 480 normalized image.
 It uses the lane_follower_node section of config.yaml for ROI, tape dimensions,
 kp_px, max_angular, drive_speed (0.08 m/s), startup_delay and track_length_m.
