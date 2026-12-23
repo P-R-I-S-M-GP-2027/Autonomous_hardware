@@ -14,9 +14,9 @@ Use BCM 2 and 3 for SDA and SCL. Use 3.3 V compatible signals and a common
 ground. Level-shift 5 V echo signals before connecting to Pi inputs.
 See the [GPIO Zero distance sensor wiring guide](https://gpiozero.readthedocs.io/en/stable/api_input.html#distancesensor).
 
-Set trigger_echo_bcm in src/autonomous_bringup/config/sensors.yaml to six
-distinct BCM numbers in left, center, right order, trigger first in each
-pair. The default leaves sonar disabled. Check the inherited 80 mm ToF
+The trigger_echo_bcm setting in src/autonomous_bringup/config/sensors.yaml enables
+sonar using BCM trigger/echo pairs 17/27 (left), 22/23 (center), and 24/25
+(right). Set all six entries to -1 to disable sonar. Check the inherited 80 mm ToF
 correction and set gyro_z_bias to the stationary Z rate in rad/s.
 The EKF uses yaw rate only from the IMU.
 
