@@ -4,7 +4,8 @@ from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
-    DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, RegisterEventHandler,
+    DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler,
+    Shutdown,
 )
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
@@ -29,12 +30,17 @@ def generate_launch_description():
     model_file = description_share / 'urdf' / 'shellcar_physical.urdf.xacro'
     rviz_file = description_share / 'rviz' / 'urdf.rviz'
     controllers_file = hardware_share / 'config' / 'controller.yaml'
-    motion_config = bringup_share / 'config' / 'config.yaml'
+    mock = LaunchConfiguration('mock_hardware')
+    sensors = [
+        Node(package='autonomous_bringup', executable=name, output='screen',
+             parameters=[str(bringup_share / 'config' / 'sensors.yaml'),
+                         {'mock_hardware': ParameterValue(mock, value_type=bool)}])
+        for name in ('mpu6050', 'vl53l0x', 'ultrasonic')
+    ]
     ekf_config = bringup_share / 'config' / 'ekf.yaml'
 
-
     robot_description = ParameterValue(
-        Command(['xacro ', str(model_file)]),
+        Command(['xacro ', str(model_file), ' mock_hardware:=', mock]),
         value_type=str,
     )
 
@@ -51,6 +57,7 @@ def generate_launch_description():
     control_node = Node(
         package='controller_manager',
         executable='ros2_control_node',
+        on_exit=Shutdown(reason='Controller manager exited'),
         parameters=[
             {'robot_description': robot_description},
             str(controllers_file),
@@ -61,7 +68,8 @@ def generate_launch_description():
     joint_state_broadcaster_spawner = Node(
         package='controller_manager',
         executable='spawner',
-        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager'],
+        arguments=['joint_state_broadcaster', '--controller-manager',
+                   '/controller_manager', '--controller-manager-timeout', '30'],
         output='screen',
     )
 
@@ -75,22 +83,21 @@ def generate_launch_description():
         output='screen',
     )
 
-    start_diff_drive_after_joint_states = RegisterEventHandler(
-        OnProcessExit(
-            target_action=joint_state_broadcaster_spawner,
-            on_exit=[diff_drive_spawner],
-        )
-    )
+    def after_success(process, label, next_action=None):
+        def handle_exit(event, context):
+            if context.is_shutdown:
+                return []
+            if event.returncode:
+                return [Shutdown(reason=f'{label} failed with code {event.returncode}')]
+            return [next_action] if next_action else []
 
-    list_after_diff_drive = RegisterEventHandler(
-        OnProcessExit(
-            target_action=diff_drive_spawner,
-            on_exit=[ExecuteProcess(
-                cmd=['ros2', 'control', 'list_controllers', '-c', '/controller_manager'],
-                output='screen',
-            )],
+        return RegisterEventHandler(
+            OnProcessExit(target_action=process, on_exit=handle_exit)
         )
-    )
+
+    start_diff_drive_after_joint_states = after_success(
+        joint_state_broadcaster_spawner, 'Joint state broadcaster', diff_drive_spawner)
+    check_diff_drive = after_success(diff_drive_spawner, 'Differential drive controller')
 
     camera_launch = IncludeLaunchDescription(
         condition=IfCondition(LaunchConfiguration('debug_camera')),
@@ -109,7 +116,7 @@ def generate_launch_description():
         name='twist_to_stamped',
         output='screen',
         parameters=[{
-            'input_topic': '/cmd_vel',
+            'input_topic': LaunchConfiguration('cmd_vel_topic'),
             'output_topic': '/diff_controller/cmd_vel',
             'frame_id': 'base_footprint',
         }],
@@ -139,6 +146,11 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument('cmd_vel_topic', default_value='/cmd_vel'),
+        DeclareLaunchArgument(
+            'mock_hardware', default_value='false', choices=['true', 'false'],
+            description='Use simulated wheels and fixed sensor readings without GPIO.',
+        ),
         DeclareLaunchArgument(
             'use_rviz', default_value='false',
             description='Start RViz on the robot when explicitly enabled.',
@@ -149,10 +161,11 @@ def generate_launch_description():
         ),
         robot_state_publisher,
         control_node,
-        list_after_diff_drive,
+        check_diff_drive,
         start_diff_drive_after_joint_states,
         joint_state_broadcaster_spawner,
         camera_launch,
+        *sensors,
         ekf_filter,
         twist_to_stamped,
         rviz,

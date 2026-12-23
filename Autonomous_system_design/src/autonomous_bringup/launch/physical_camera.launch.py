@@ -20,7 +20,8 @@ def generate_launch_description():
             {
                 'video_device': video_device,
                 # Only advertise JPEG images for remote debugging.
-                'image_raw.enable_pub_plugins': TextSubstitution(text="[image_transport/compressed]"),
+                'image_raw.enable_pub_plugins': TextSubstitution(
+                    text='[image_transport/compressed]'),
                 'pixel_format': 'YUYV',
                 'image_size': PythonExpression(
                     ['[int(', image_width, '), int(', image_height, ')]']

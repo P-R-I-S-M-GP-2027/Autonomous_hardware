@@ -1,14 +1,11 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="shell_car">
 
-  <xacro:property name="serial_device" value="/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93043141-if00"/>
-  <xacro:property name="baud_rate" value="115200"/>
-  <xacro:property name="timeout_ms" value="25"/>
 
-  <!-- ROSArduinoBridge config.h defines TICKS_PER_REV and PI_RATE_HZ for speed conversion. -->
+  <xacro:arg name="mock_hardware" default="false"/>
   <xacro:property name="enc_ticks_per_rev" value="896"/>
-  <xacro:property name="pid_rate_hz" value="60.0"/>
-  <xacro:property name="max_ticks_per_frame" value="10"/>
+  <xacro:property name="pid_rate_hz" value="100.0"/>
+  <xacro:property name="max_ticks_per_frame" value="6"/>
 
   <!-- PROVISIONAL: verify motor/encoder directions on the physical robot. -->
   <xacro:property name="left_encoder_sign" value="1"/>
@@ -17,14 +14,17 @@
   <ros2_control name="shellcar_system" type="system">
 
     <hardware>
-      <plugin>autonomous_hardware/DiffDriveHardware</plugin>
+      <xacro:if value="$(arg mock_hardware)">
+        <plugin>mock_components/GenericSystem</plugin>
+        <param name="calculate_dynamics">true</param>
+      </xacro:if>
+      <xacro:unless value="$(arg mock_hardware)">
+        <plugin>autonomous_hardware/DiffDriveHardware</plugin>
 
       <param name="left_wheel_name">left_wheel_joint</param>
       <param name="right_wheel_name">right_wheel_joint</param>
 
-      <param name="serial_device">${serial_device}</param>
-      <param name="baud_rate">${baud_rate}</param>
-      <param name="timeout_ms">${timeout_ms}</param>
+      <param name="i2c_device">/dev/i2c-1</param>
 
       <param name="enc_ticks_per_rev">${enc_ticks_per_rev}</param>
       <param name="pid_rate_hz">${pid_rate_hz}</param>
@@ -32,6 +32,7 @@
 
       <param name="left_encoder_sign">${left_encoder_sign}</param>
       <param name="right_encoder_sign">${right_encoder_sign}</param>
+      </xacro:unless>
     </hardware>
 
     <joint name="left_wheel_joint">

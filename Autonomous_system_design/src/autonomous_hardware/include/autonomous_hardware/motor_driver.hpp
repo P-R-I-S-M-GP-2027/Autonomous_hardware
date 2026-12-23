@@ -1,48 +1,31 @@
 #pragma once
-
 #include <array>
+#include <chrono>
 #include <cstdint>
+#include <mutex>
 #include <string>
-
-#include <libserial/SerialPort.h>
+#include <thread>
 
 namespace autonomous_hardware
 {
-
 class MotorDriver
 {
 public:
-    // Encoder readings: [0] = left wheel, [1] = right wheel
     using Encoders = std::array<int32_t, 2>;
-
-    MotorDriver() = default;
     ~MotorDriver();
-
-    bool setup(
-        const std::string & serial_device,
-        int32_t baud_rate,
-        int32_t timeout_ms,
-        bool require_handshake = true);
-
-    void send_empty_msg();
-
-    bool read_encoder_values(Encoders & encoders);
-
-    bool set_motor_values(int left_value, int right_value);
-
-    void set_pid_values(float kp, float kd, float ki, float ko);
-
-    bool is_connected() const;
-
-    std::string send_msg(const std::string & message);
-
-    void write_msg(const std::string & message);
-
-    void close();
+    bool setup(const std::string & device);
+    bool is_connected() const { return fd_ >= 0; }
+    bool set_motor_values(int left, int right);
+    bool read_encoder_values(Encoders & values);
 
 private:
-    LibSerial::SerialPort serial_port_;
-    int32_t timeout_ms_{100};
+    void close_device();
+    bool send(int left, int right);
+    int fd_{-1};
+    std::mutex mutex_;
+    std::thread watchdog_;
+    bool running_{false};
+    bool moving_{false};
+    std::chrono::steady_clock::time_point last_command_;
 };
-
-}  // namespace autonomous_hardware
+}

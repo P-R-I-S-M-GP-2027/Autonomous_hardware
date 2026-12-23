@@ -16,7 +16,7 @@ setup(
                 'launch/physical_robot.launch.py',
             ]),
         ('share/' + package_name + '/config',
-            ['config/config.yaml', 'config/ekf.yaml']),
+            ['config/config.yaml', 'config/ekf.yaml', 'config/sensors.yaml']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -31,7 +31,9 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'mpu6050 = autonomous_bringup.sensors:imu',
+            'vl53l0x = autonomous_bringup.sensors:tof',
+            'ultrasonic = autonomous_bringup.sensors:sonar',
         ],
     },
 )
- 

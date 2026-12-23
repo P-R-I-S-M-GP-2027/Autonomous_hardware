@@ -26,6 +26,7 @@ endif()
 ament_package()
 
 install(
-  DIRECTORY meshes urdf rviz worlds
+  # Package schemas from https://github.com/ros-infrastructure/rep/tree/master/xsd
+  DIRECTORY schema meshes urdf rviz worlds
   DESTINATION share/${PROJECT_NAME}
 )
