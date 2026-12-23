@@ -1,5 +1,11 @@
 # Autonomous Shell Car System
 
+For the current Raspberry Pi robot and mock tests, see the
+[standalone drive and sensor setup](docs/hardware_integration/implementation_log.md).
+The physical launch accepts Twist on `/cmd_vel` directly.
+
+## Historical simulation setup
+
 ROS 2 simulation and autonomous navigation system for a small differential-drive shell car. The system runs in Gazebo Sim, publishes sensor data through `ros_gz_bridge`, detects lane tape with the camera, detects obstacles with camera/LiDAR fusion, and publishes velocity commands to the simulated robot.
 
 ## System Overview

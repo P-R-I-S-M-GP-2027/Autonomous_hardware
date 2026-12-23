@@ -7,7 +7,7 @@
   <version>0.1.0</version>
 
   <description>
-    ROS 2 ros2_control hardware interface for the autonomous differential-drive robot.
+    Standalone ROS 2 drive node for the autonomous differential-drive robot.
     Drives the Hiwonder motor controller directly over I2C.
   </description>
 
@@ -18,17 +18,10 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
 
-  <!-- ROS 2 hardware interface -->
-  <depend>hardware_interface</depend>
-  <depend>pluginlib</depend>
   <depend>rclcpp</depend>
-  <depend>rclcpp_lifecycle</depend>
-
-
-  <!-- Runtime controller infrastructure -->
-  <exec_depend>controller_manager</exec_depend>
-  <exec_depend>diff_drive_controller</exec_depend>
-  <exec_depend>joint_state_broadcaster</exec_depend>
+  <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
   <export>

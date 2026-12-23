@@ -1,5 +1,6 @@
-"""Launch the mock robot on localhost and verify command, feedback and braking."""
+"""Exercise the standalone drive, sensor publishers, state publisher and EKF."""
 
+import math
 import os
 import secrets
 import signal
@@ -8,87 +9,98 @@ from tempfile import TemporaryDirectory
 import time
 from uuid import uuid4
 
-from controller_manager_msgs.srv import ListControllers
-from geometry_msgs.msg import Twist, TwistStamped
+from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 import rclpy
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import Imu, JointState, Range
 from tf2_msgs.msg import TFMessage
 
 
 def check(node, topic, process):
-    topics = {
-        '/joint_states': JointState, '/odom': Odometry,
-        '/odometry/filtered': Odometry, '/imu': Imu, '/tof/range': Range,
-        '/tf': TFMessage, '/diff_controller/cmd_vel': TwistStamped,
-    }
-    for side in ('front', 'front_left', 'front_right'):
-        topics['/ultrasound/' + side] = Range
-    expected = {
-        'controller_manager', 'robot_state_publisher', 'twist_to_stamped',
-        'mpu6050', 'vl53l0x', 'ultrasonic', 'ekf_filter_node',
-        'joint_state_broadcaster', 'diff_controller',
-    }
-    controllers = node.create_client(ListControllers, '/controller_manager/list_controllers')
-    seen = set()
-    stopped = False
-    driving = True
+    expected = {'drive_node', 'robot_state_publisher', 'mpu6050', 'vl53l0x',
+                'ultrasonic', 'ekf_filter_node'}
+    frames = {'/imu': 'base_link', '/tof/range': 'TOF_Link',
+              '/ultrasound/front_left': 'ult1_Link', '/ultrasound/front': 'ult2_Link',
+              '/ultrasound/front_right': 'ult3_Link'}
+    topics = {'/odom': Odometry, '/odometry/filtered': Odometry, '/joint_states': JointState,
+              '/tf': TFMessage, '/tf_static': TFMessage, '/imu': Imu}
+    topics.update({key: Range for key in frames if key != '/imu'})
+    transforms = {}
+    latest = {}
 
     def receive(key, msg):
-        nonlocal stopped
-        if key == '/tf' and not any(
-            t.header.frame_id == 'odom' and t.child_frame_id == 'base_footprint'
-            for t in msg.transforms
-        ):
-            return
-        if key == '/diff_controller/cmd_vel':
-            if msg.header.frame_id != 'base_footprint' or msg.twist.linear.x != command.linear.x:
-                raise RuntimeError('Incorrect stamped velocity')
-        if key == '/joint_states':
-            if not {'left_wheel_joint', 'right_wheel_joint'} <= set(msg.name):
-                raise RuntimeError('Missing wheel joints')
+        if isinstance(msg, TFMessage):
+            for transform in msg.transforms:
+                transforms[transform.child_frame_id] = transform.header.frame_id
         if isinstance(msg, Odometry):
             if msg.header.frame_id != 'odom' or msg.child_frame_id != 'base_footprint':
                 raise RuntimeError(f'Incorrect frames on {key}')
-            if not msg.pose.pose.position.x > 0.0:
-                return
-        if key == '/odom':
-            if not driving and abs(msg.twist.twist.linear.x) < 1e-5:
-                stopped = True
-            if driving and msg.twist.twist.linear.x <= 0.0:
-                return
+            if not all(map(math.isfinite, (msg.pose.pose.position.x, msg.twist.twist.linear.x,
+                                           msg.twist.twist.angular.z))):
+                raise RuntimeError(f'Invalid odometry on {key}')
+        if key in frames and msg.header.frame_id != frames[key]:
+            raise RuntimeError(f'Wrong frame on {key}')
         if isinstance(msg, Range) and msg.range != 1.0:
             raise RuntimeError(f'Unexpected mock range on {key}')
-        seen.add(key)
+        if isinstance(msg, JointState) and msg.name != ['left_wheel_joint', 'right_wheel_joint']:
+            raise RuntimeError('Incorrect wheel joints')
+        latest[key] = msg
 
+    static = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
     for key, msg_type in topics.items():
-        node.create_subscription(msg_type, key, lambda msg, k=key: receive(k, msg), 10)
-    pub = node.create_publisher(Twist, topic, 10)
+        qos = static if key == '/tf_static' else 10
+        node.create_subscription(msg_type, key, lambda msg, k=key: receive(k, msg), qos)
+    pub = node.create_publisher(Twist, topic, 1)
     command = Twist()
-    command.linear.x = 0.04
     timer = node.create_timer(0.05, lambda: pub.publish(command))
-    deadline = time.monotonic() + 35
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise RuntimeError('Launch exited early')
-        rclpy.spin_once(node, timeout_sec=0.1)
-        if driving and seen == set(topics):
-            timer.cancel()
-            driving = False
-        if stopped and expected <= set(node.get_node_names()):
-            if not controllers.wait_for_service(timeout_sec=5):
-                raise RuntimeError('Controller manager service unavailable')
-            future = controllers.call_async(ListControllers.Request())
-            rclpy.spin_until_future_complete(node, future, timeout_sec=5)
-            if not future.done():
-                raise RuntimeError('Controller manager did not respond')
-            active = {c.name for c in future.result().controller if c.state == 'active'}
-            if not {'joint_state_broadcaster', 'diff_controller'} <= active:
-                raise RuntimeError(f'Unexpected active controllers: {active}')
-            print('PASS: nine nodes, active controllers, ten streams, motion and braking')
-            return
-    missing = expected - set(node.get_node_names())
-    raise RuntimeError(f'Missing nodes {missing}, streams {set(topics) - seen}, stopped={stopped}')
+
+    def wait(label, condition, timeout=5):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError('Launch exited early')
+            rclpy.spin_once(node, timeout_sec=0.05)
+            if condition():
+                return
+        raise RuntimeError(f'Timeout during {label}, missing topics {topics.keys() - latest.keys()}, '
+                           f'nodes {expected - set(node.get_node_names())}, TF {transforms}')
+
+    edges = {frame: 'base_link' for frame in [*frames.values(), 'left_wheel_Link',
+                                               'right_wheel_Link']}
+    edges.update(base_link='base_footprint', base_footprint='odom')
+    wait('startup', lambda: latest.keys() == topics.keys()
+         and expected <= set(node.get_node_names()) and edges.items() <= transforms.items()
+         and pub.get_subscription_count() == 1, 30)
+    for key, name in [('/imu', 'ekf_filter_node'), ('/odom', 'ekf_filter_node'),
+                      ('/joint_states', 'robot_state_publisher'), (topic, 'drive_node')]:
+        wait(f'{name} subscription to {key}', lambda: any(
+            info.node_name == name for info in node.get_subscriptions_info_by_topic(key)))
+
+    def velocity():
+        return latest['/odom'].twist.twist
+
+    # Exercise saturation and malformed input only on the isolated mock topic.
+    command.linear.x = 1.0
+    limit = 6 * 100 * 2 * math.pi * 0.03425 / 896
+    wait('wheel speed limit', lambda: math.isclose(velocity().linear.x, limit, rel_tol=1e-6))
+    command.linear.x = math.nan
+    wait('invalid command stop', lambda: velocity().linear.x == 0)
+    command.linear.x = 0.04
+    wait('forward motion', lambda: 0 < velocity().linear.x < limit / 2
+         and min(latest['/joint_states'].velocity) > 0
+         and latest['/odometry/filtered'].pose.pose.position.x > 0.001)
+    command.linear.x = 0.0
+    command.angular.z = 0.6
+    wait('left turn', lambda: velocity().angular.z > 0
+         and latest['/joint_states'].velocity[0] < 0 < latest['/joint_states'].velocity[1])
+    command.angular.z = 0.0
+    command.linear.x = -0.04
+    wait('reverse', lambda: velocity().linear.x < 0 and max(latest['/joint_states'].velocity) < 0)
+    timer.cancel()
+    wait('timeout braking', lambda: velocity().linear.x == velocity().angular.z == 0
+         and all(v == 0 for v in latest['/joint_states'].velocity), 1.5)
+    print('PASS: six nodes, ten streams, TF, EKF, forward, turn, reverse and braking')
 
 
 def main():

@@ -5,7 +5,7 @@ The physical launch expects the following devices on the Pi header.
 
 | Device | Connection | ROS interface |
 | --- | --- | --- |
-| Hiwonder JGB37 controller | I²C 0x34, M1 left and M2 right | ros2_control wheel joints |
+| Hiwonder JGB37 controller | I²C 0x34, M1 left and M2 right | /cmd_vel (Twist), /joint_states, /odom |
 | MPU6050 aligned with base_link | I²C 0x68 | /imu (Imu) |
 | VL53L0X | I²C 0x29 | /tof/range (Range) |
 | Three ultrasonic sensors | BCM trigger and echo pairs | /ultrasound/front_left, /ultrasound/front, /ultrasound/front_right (Range) |
@@ -19,6 +19,22 @@ distinct BCM numbers in left, center, right order, trigger first in each
 pair. The default leaves sonar disabled. Check the inherited 80 mm ToF
 correction and set gyro_z_bias to the stationary Z rate in rad/s.
 The EKF uses yaw rate only from the IMU.
+
+## Standalone drive
+
+The launch file starts `autonomous_hardware/drive_node` directly. It accepts
+`geometry_msgs/msg/Twist` on `/cmd_vel` (override with `cmd_vel_topic`).
+The drive updates at 50 Hz and sends wheel speed targets to the Hiwonder
+board. Its onboard PID uses ticks per 10 ms. Configure dimensions, encoder
+signs, limits and the 0.3 s command timeout in
+`src/autonomous_hardware/config/drive.yaml`. The drive requests a stop
+and exits on an encoder or motor I/O failure. This shuts down the launch.
+
+Wheel feedback supplies `/joint_states` to robot_state_publisher and
+`/odom` to the EKF. The EKF combines wheel data with `/imu` and publishes
+`/odometry/filtered` and the transform from odom to base_footprint.
+Range topics are available for downstream nodes. Bringup alone does not
+perform obstacle avoidance or generate velocity commands.
 
 ## Run on the Pi
 
@@ -37,7 +53,7 @@ ros2 launch autonomous_bringup physical_robot.launch.py
 
 Verify wheel direction and counts with wheels raised. The configuration
 assumes 896 ticks per revolution and limits speed to 6 ticks per 10 ms.
-The controller uses a wheel radius of 0.03425 m and separation of 0.173 m.
+The standalone drive uses a wheel radius of 0.03425 m and separation of 0.173 m.
 The in-process watchdog requests zero speed after one second without writes.
 It cannot stop motors after process or bus failure. Provide an independent
 motor cutoff before powered testing.
@@ -52,8 +68,7 @@ ros2 launch autonomous_bringup physical_robot.launch.py mock_hardware:=true
 ```
 
 This uses simulated wheel feedback, stationary IMU readings and fixed
-one-metre ranges. The camera stays off by default. Check for both
-controllers reporting active and for messages on /odometry/filtered.
+one-metre ranges. The camera stays off by default. Check for messages on /joint_states, /odom and /odometry/filtered.
 
 ## Run all package tests
 
@@ -67,12 +82,12 @@ colcon test-result --verbose
 ```
 
 The bringup tests run `python3 tools/check_mock_stack.py`, which can also
-run alone. It launches the default nine nodes including both controllers
-with mock hardware. It checks controller activation, ten message streams,
-forward motion in wheel and filtered odometry, and braking after commands
-stop. Localhost ROS discovery must be available. The test selects a random
-domain from 10 through 99. Run it on a host without active physical robot
-nodes because the controller output topic is shared within a domain.
+run alone. It launches six nodes with mock hardware and checks ten streams,
+sensor frames, wheel transforms, EKF connections, speed limiting, invalid
+commands, forward motion, turning, reverse and timeout braking. The mock
+IMU remains stationary, so the turn test checks wheel odometry.
+Localhost ROS discovery must be available. The test selects a random
+domain from 10 through 99 and remaps commands to a unique input topic.
 
 Optional camera and RViz processes stay off. The mock test does not validate
 physical wiring, motor direction, or sensor calibration.

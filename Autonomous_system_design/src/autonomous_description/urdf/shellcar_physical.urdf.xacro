@@ -3,5 +3,4 @@
   <xacro:include filename="$(find autonomous_description)/urdf/shellcar.xacro" />
   <xacro:include filename="$(find autonomous_description)/urdf/lidar.xacro" />
   <xacro:include filename="$(find autonomous_description)/urdf/camera.xacro" />
-  <xacro:include filename="$(find autonomous_description)/urdf/shellcar_control.xacro" />
 </robot>

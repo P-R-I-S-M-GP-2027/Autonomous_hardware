@@ -4,11 +4,10 @@ from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
-    DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler,
+    DeclareLaunchArgument, IncludeLaunchDescription,
     Shutdown,
 )
 from launch.conditions import IfCondition
-from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -29,7 +28,7 @@ def generate_launch_description():
 
     model_file = description_share / 'urdf' / 'shellcar_physical.urdf.xacro'
     rviz_file = description_share / 'rviz' / 'urdf.rviz'
-    controllers_file = hardware_share / 'config' / 'controller.yaml'
+    drive_file = hardware_share / 'config' / 'drive.yaml'
     mock = LaunchConfiguration('mock_hardware')
     sensors = [
         Node(package='autonomous_bringup', executable=name, output='screen',
@@ -40,7 +39,7 @@ def generate_launch_description():
     ekf_config = bringup_share / 'config' / 'ekf.yaml'
 
     robot_description = ParameterValue(
-        Command(['xacro ', str(model_file), ' mock_hardware:=', mock]),
+        Command(['xacro ', str(model_file)]),
         value_type=str,
     )
 
@@ -54,50 +53,14 @@ def generate_launch_description():
         output='screen',
     )
 
-    control_node = Node(
-        package='controller_manager',
-        executable='ros2_control_node',
-        on_exit=Shutdown(reason='Controller manager exited'),
-        parameters=[
-            {'robot_description': robot_description},
-            str(controllers_file),
-        ],
+    drive = Node(
+        package='autonomous_hardware',
+        executable='drive_node',
         output='screen',
+        parameters=[str(drive_file), {'mock_hardware': ParameterValue(mock, value_type=bool)}],
+        remappings=[('/cmd_vel', LaunchConfiguration('cmd_vel_topic'))],
+        on_exit=Shutdown(reason='Drive node exited'),
     )
-
-    joint_state_broadcaster_spawner = Node(
-        package='controller_manager',
-        executable='spawner',
-        arguments=['joint_state_broadcaster', '--controller-manager',
-                   '/controller_manager', '--controller-manager-timeout', '30'],
-        output='screen',
-    )
-
-    diff_drive_spawner = Node(
-        package='controller_manager',
-        executable='spawner',
-        arguments=[
-            'diff_controller', '--controller-manager', '/controller_manager',
-            '--controller-ros-args=--ros-args -r /diff_controller/odom:=/odom',
-        ],
-        output='screen',
-    )
-
-    def after_success(process, label, next_action=None):
-        def handle_exit(event, context):
-            if context.is_shutdown:
-                return []
-            if event.returncode:
-                return [Shutdown(reason=f'{label} failed with code {event.returncode}')]
-            return [next_action] if next_action else []
-
-        return RegisterEventHandler(
-            OnProcessExit(target_action=process, on_exit=handle_exit)
-        )
-
-    start_diff_drive_after_joint_states = after_success(
-        joint_state_broadcaster_spawner, 'Joint state broadcaster', diff_drive_spawner)
-    check_diff_drive = after_success(diff_drive_spawner, 'Differential drive controller')
 
     camera_launch = IncludeLaunchDescription(
         condition=IfCondition(LaunchConfiguration('debug_camera')),
@@ -108,18 +71,6 @@ def generate_launch_description():
                 'physical_camera.launch.py',
             ])
         ),
-    )
-
-    twist_to_stamped = Node(
-        package='autonomous_nav',
-        executable='twist_to_stamped',
-        name='twist_to_stamped',
-        output='screen',
-        parameters=[{
-            'input_topic': LaunchConfiguration('cmd_vel_topic'),
-            'output_topic': '/diff_controller/cmd_vel',
-            'frame_id': 'base_footprint',
-        }],
     )
 
     ekf_filter = Node(
@@ -160,13 +111,9 @@ def generate_launch_description():
             description='Enable the compressed camera feed for debugging.',
         ),
         robot_state_publisher,
-        control_node,
-        check_diff_drive,
-        start_diff_drive_after_joint_states,
-        joint_state_broadcaster_spawner,
+        drive,
         camera_launch,
         *sensors,
         ekf_filter,
-        twist_to_stamped,
         rviz,
     ])
