@@ -42,6 +42,8 @@ def check(node, topic, process):
         ):
             return
         if key == '/diff_controller/cmd_vel':
+            if driving and msg.twist.linear.x == 0.0:
+                return  # Wait for all three sonar streams before checking motion.
             if msg.header.frame_id != 'base_footprint' or msg.twist.linear.x != command.linear.x:
                 raise RuntimeError('Incorrect stamped velocity')
         if key == '/joint_states':

@@ -7,7 +7,8 @@ import pytest
 
 def test_sensor_messages(monkeypatch):
     node = MagicMock()
-    params = {'trigger_echo_bcm': [4, 5, 6, 7, 10, 11], 'gyro_z_bias': 0.1}
+    params = {'trigger_echo_bcm': [4, 5, 6, 7, 10, 11], 'gyro_z_bias': 0.1,
+              'ultrasonic_bias_mm': 80}
     node.declare_parameter.side_effect = lambda key, default: MagicMock(
         value=params.get(key, default))
     node.get_clock().now().to_msg.return_value = sensors.Imu().header.stamp
@@ -22,7 +23,7 @@ def test_sensor_messages(monkeypatch):
     imu.gyro = (0.0, 0.0, 0.3)
     imu.acceleration = (0.0, 0.0, 9.8)
     adafruit_vl53l0x.VL53L0X.return_value.range = 580
-    gpiozero.DistanceSensor.return_value.distance = 0.7
+    gpiozero.DistanceSensor.return_value.distance = 0.165
     sensors.configure_imu(node)
     sensors.configure_tof(node)
     sensors.configure_sonar(node)
@@ -30,7 +31,7 @@ def test_sensor_messages(monkeypatch):
         timer.args[1]()
     messages = [call.args[0] for call in node.create_publisher.return_value.publish.call_args_list]
     assert messages[0].angular_velocity.z == pytest.approx(0.2)
-    assert [msg.range for msg in messages[1:]] == [0.5, 0.7, 0.7, 0.7]
+    assert [msg.range for msg in messages[1:]] == pytest.approx([0.5, 0.085, 0.085, 0.085])
     assert [msg.header.frame_id for msg in messages[2:]] == [
         'ult1_Link', 'ult2_Link', 'ult3_Link']
 

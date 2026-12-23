@@ -16,9 +16,14 @@ See the [GPIO Zero distance sensor wiring guide](https://gpiozero.readthedocs.io
 
 The trigger_echo_bcm setting in src/autonomous_bringup/config/sensors.yaml enables
 sonar using BCM trigger/echo pairs 17/27 (left), 22/23 (center), and 24/25
-(right). Set all six entries to -1 to disable sonar. Check the inherited 80 mm ToF
-correction and set gyro_z_bias to the stationary Z rate in rad/s.
+(right). Set all six entries to -1 to disable sonar. Each sonar reading is corrected
+by subtracting 80 mm and clamped to a minimum of 20 mm. The ToF sensor has its own
+80 mm correction. The IMU subtracts 0.1 rad/s from the measured yaw rate.
 The EKF uses yaw rate only from the IMU.
+On forward commands, the physical velocity bridge steers toward a clear side at
+850 mm or closer (0.08 m/s cap, 0.4 rad/s). It stops if both sides are blocked,
+any sonar reads 140 mm or less, or a reading is invalid or missing for 0.6 s.
+Reverse and in-place rotation pass through. This is reactive steering only.
 
 ## Run on the Pi
 

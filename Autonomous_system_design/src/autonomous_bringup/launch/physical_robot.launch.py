@@ -115,7 +115,7 @@ def generate_launch_description():
         executable='twist_to_stamped',
         name='twist_to_stamped',
         output='screen',
-        parameters=[{
+        parameters=[str(bringup_share / 'config' / 'sensors.yaml'), {
             'input_topic': LaunchConfiguration('cmd_vel_topic'),
             'output_topic': '/diff_controller/cmd_vel',
             'frame_id': 'base_footprint',

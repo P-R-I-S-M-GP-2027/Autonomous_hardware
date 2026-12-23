@@ -50,7 +50,8 @@ def configure_imu(node, mock=False):
         gyro = msg.angular_velocity
         accel = msg.linear_acceleration
         gyro.x, gyro.y, gyro.z = (0.0, 0.0, 0.0) if mock else sensor.gyro
-        gyro.z -= bias
+        if not mock:
+            gyro.z -= bias
         accel.x, accel.y, accel.z = (0.0, 0.0, 9.81) if mock else sensor.acceleration
         msg.header.stamp = node.get_clock().now().to_msg()
         output.publish(msg)
@@ -101,6 +102,7 @@ def configure_sonar(node, mock=False):
         if len(pins) != 6 or len(set(pins)) != 6 or not set(pins) <= set(range(4, 28)):
             raise ValueError('Choose six distinct BCM pins from 4 through 27 in sensors.yaml')
         from gpiozero import DistanceSensor
+        bias_m = node.declare_parameter('ultrasonic_bias_mm', 0).value / 1000.0
 
     for index, location in enumerate(('front_left', 'front', 'front_right')):
         sensor = None
@@ -112,8 +114,8 @@ def configure_sonar(node, mock=False):
 
         def sample(device=sensor, output=publish):
             distance = 1.0 if mock else device.distance
-            if distance is not None and 0.02 <= distance <= 4.0:
-                output(distance)
+            if distance is not None and 0.0 <= distance <= 4.0:
+                output(distance if mock else max(0.02, distance - bias_m))
 
         node.create_timer(0.2, sample)
 
