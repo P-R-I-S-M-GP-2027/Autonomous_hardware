@@ -82,12 +82,33 @@ colcon test-result --verbose
 ```
 
 The bringup tests run `python3 tools/check_mock_stack.py`, which can also
-run alone. It launches six nodes with mock hardware and checks ten streams,
+run alone. It launches seven nodes with mock hardware and checks eleven streams,
 sensor frames, wheel transforms, EKF connections, speed limiting, invalid
 commands, forward motion, turning, reverse and timeout braking. The mock
 IMU remains stationary, so the turn test checks wheel odometry.
 Localhost ROS discovery must be available. The test selects a random
 domain from 10 through 99 and remaps commands to a unique input topic.
 
-Optional camera and RViz processes stay off. The mock test does not validate
+The mock test injects a synthetic JPEG and checks the green midpoint and
+header on the compressed output. It does not validate
 physical wiring, motor direction, or sensor calibration.
+
+## Camera and lane preview
+
+For camera-only testing, source the workspace and run
+`ros2 launch autonomous_bringup physical_camera.launch.py`. This starts
+V4L2 and lane_debug without the drive or a display. The physical robot
+launch includes both by default. Pass `debug_camera:=false` to skip them.
+In mock mode the debug node waits for a separate image publisher.
+
+Use the same ROS_DOMAIN_ID on both machines. On the laptop run
+`ros2 run rqt_image_view rqt_image_view` and select
+`/camera/image_debug/compressed`. The blue mark shows the camera axis,
+yellow outlines show tape candidates, and the green dot shows the midpoint.
+Positive error means the midpoint is to the right. The node never sends
+velocity commands. Tune thresholds in `config/lane_debug.yaml` in bringup.
+
+If the image is blank, check `ros2 topic hz /camera/image_raw/compressed`
+on the Pi first. The debug node needs decodable camera frames and warns
+after five seconds without any. Check `ros2 topic hz /camera/image_debug/compressed`
+on the Pi and laptop to distinguish processing from network issues.

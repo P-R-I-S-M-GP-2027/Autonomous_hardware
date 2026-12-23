@@ -1,7 +1,11 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo
-from launch.substitutions import LaunchConfiguration, PythonExpression, TextSubstitution
+from launch.conditions import UnlessCondition
+from launch.substitutions import (
+    LaunchConfiguration, PathJoinSubstitution, PythonExpression, TextSubstitution,
+)
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -43,6 +47,7 @@ def generate_launch_description():
         return [v4l2_camera_node]
 
     configure_camera = ExecuteProcess(
+        condition=UnlessCondition(LaunchConfiguration('mock_hardware')),
         cmd=[
             'v4l2-ctl', '--device', video_device,
             ['--set-fmt-video=width=', image_width, ',height=', image_height,
@@ -80,5 +85,15 @@ def generate_launch_description():
             default_value='15',
             description='Requested webcam capture rate in frames per second',
         ),
+        DeclareLaunchArgument('mock_hardware', default_value='false',
+                              description='Use an external image publisher instead of V4L2.'),
         configure_camera,
+        Node(
+            package='autonomous_nav',
+            executable='lane_debug',
+            output='screen',
+            parameters=[PathJoinSubstitution([
+                FindPackageShare('autonomous_bringup'), 'config', 'lane_debug.yaml',
+            ])],
+        ),
     ])

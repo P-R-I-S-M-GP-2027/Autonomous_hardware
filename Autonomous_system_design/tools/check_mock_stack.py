@@ -9,23 +9,34 @@ from tempfile import TemporaryDirectory
 import time
 from uuid import uuid4
 
+import cv2
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
+import numpy as np
 import rclpy
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from sensor_msgs.msg import Imu, JointState, Range
+from sensor_msgs.msg import CompressedImage, Imu, JointState, Range
 from tf2_msgs.msg import TFMessage
 
 
 def check(node, topic, process):
     expected = {'drive_node', 'robot_state_publisher', 'mpu6050', 'vl53l0x',
-                'ultrasonic', 'ekf_filter_node'}
+                'ultrasonic', 'ekf_filter_node', 'lane_debug'}
     frames = {'/imu': 'base_link', '/tof/range': 'TOF_Link',
               '/ultrasound/front_left': 'ult1_Link', '/ultrasound/front': 'ult2_Link',
               '/ultrasound/front_right': 'ult3_Link'}
     topics = {'/odom': Odometry, '/odometry/filtered': Odometry, '/joint_states': JointState,
               '/tf': TFMessage, '/tf_static': TFMessage, '/imu': Imu}
     topics.update({key: Range for key in frames if key != '/imu'})
+    debug_topic = '/camera/image_debug/compressed'
+    topics[debug_topic] = CompressedImage
+    camera = node.create_publisher(CompressedImage, '/camera/image_raw/compressed', 1)
+    image = np.full((240, 320, 3), 240, np.uint8)
+    image[:, 72:89] = image[:, 232:249] = 0
+    frame = CompressedImage(format='jpeg', data=cv2.imencode('.jpg', image)[1].tobytes())
+    frame.header.frame_id = 'camera_Link'
+    frame.header.stamp = node.get_clock().now().to_msg()
+    camera_timer = node.create_timer(0.1, lambda: camera.publish(frame))
     transforms = {}
     latest = {}
 
@@ -72,6 +83,16 @@ def check(node, topic, process):
     wait('startup', lambda: latest.keys() == topics.keys()
          and expected <= set(node.get_node_names()) and edges.items() <= transforms.items()
          and pub.get_subscription_count() == 1, 30)
+    camera_timer.cancel()
+    debug = latest[debug_topic]
+    if debug.header != frame.header or 'jpeg' not in debug.format:
+        raise RuntimeError('Camera header or JPEG format mismatch')
+    overlay = cv2.imdecode(np.frombuffer(debug.data, np.uint8), cv2.IMREAD_COLOR)
+    if overlay is None or overlay.shape != image.shape or overlay[162, 160, 2] > 100 or (
+            overlay[162, 160, 1] < 180):
+        raise RuntimeError('Missing green lane midpoint in debug JPEG')
+    if {'rviz2', 'v4l2_camera'} & set(node.get_node_names()):
+        raise RuntimeError('Unexpected physical camera or RViz in mock launch')
     for key, name in [('/imu', 'ekf_filter_node'), ('/odom', 'ekf_filter_node'),
                       ('/joint_states', 'robot_state_publisher'), (topic, 'drive_node')]:
         wait(f'{name} subscription to {key}', lambda: any(
@@ -100,7 +121,7 @@ def check(node, topic, process):
     timer.cancel()
     wait('timeout braking', lambda: velocity().linear.x == velocity().angular.z == 0
          and all(v == 0 for v in latest['/joint_states'].velocity), 1.5)
-    print('PASS: six nodes, ten streams, TF, EKF, forward, turn, reverse and braking')
+    print('PASS: seven nodes, eleven streams, lane JPEG, TF, EKF, forward, turn, reverse and braking')
 
 
 def main():

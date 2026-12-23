@@ -1,0 +1,13 @@
+lane_debug:
+  ros__parameters:
+    roi_top_ratio: 0.55
+    roi_bottom_ratio: 0.80
+    black_gray_thresh: 75
+    tape_max_sat: 80
+    # Pixel thresholds are relative to a 640-pixel wide camera image.
+    min_tape_width_px: 12
+    max_tape_width_px: 110
+    min_lane_width_px: 220
+    max_lane_width_px: 540
+    center_tolerance_px: 15
+    jpeg_quality: 80

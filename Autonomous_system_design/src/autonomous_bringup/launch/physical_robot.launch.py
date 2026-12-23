@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -27,7 +26,6 @@ def generate_launch_description():
     )
 
     model_file = description_share / 'urdf' / 'shellcar_physical.urdf.xacro'
-    rviz_file = description_share / 'rviz' / 'urdf.rviz'
     drive_file = hardware_share / 'config' / 'drive.yaml'
     mock = LaunchConfiguration('mock_hardware')
     sensors = [
@@ -81,21 +79,6 @@ def generate_launch_description():
         output='screen',
     )
 
-    # Keep the display and authorization cookie supplied by the SSH session.
-    rviz_env = {}
-    if os.getenv('SSH_CONNECTION') and os.getenv('DISPLAY'):
-        rviz_env = {'QT_QPA_PLATFORM': 'xcb', 'QT_X11_NO_MITSHM': '1'}
-
-    rviz = Node(
-        condition=IfCondition(LaunchConfiguration('use_rviz')),
-        additional_env=rviz_env,
-        package='rviz2',
-        executable='rviz2',
-        arguments=['-d', str(rviz_file)],
-        parameters=[{'use_sim_time': False}],
-        output='screen',
-    )
-
     return LaunchDescription([
         DeclareLaunchArgument('cmd_vel_topic', default_value='/cmd_vel'),
         DeclareLaunchArgument(
@@ -103,17 +86,12 @@ def generate_launch_description():
             description='Use simulated wheels and fixed sensor readings without GPIO.',
         ),
         DeclareLaunchArgument(
-            'use_rviz', default_value='false',
-            description='Start RViz on the robot when explicitly enabled.',
-        ),
-        DeclareLaunchArgument(
-            'debug_camera', default_value='false',
-            description='Enable the compressed camera feed for debugging.',
+            'debug_camera', default_value='true',
+            description='Start the camera and compressed lane debug feed.',
         ),
         robot_state_publisher,
         drive,
         camera_launch,
         *sensors,
         ekf_filter,
-        rviz,
     ])

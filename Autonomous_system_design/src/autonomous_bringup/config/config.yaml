@@ -12,7 +12,7 @@ lane_follower_node:
     odom_topic: /odom
     imu_topic: /imu
     cmd_vel_topic: /cmd_vel
-    debug_image_topic: /camera/lane_debug
+    debug_image_topic: /camera/image_debug
 
     # ---- Task & Track Geometry (from model2.sdf — update if real track differs) ----
     task: 2
@@ -67,7 +67,7 @@ lane_follower_node:
     min_lane_width_px: 220.0
     max_lane_width_px: 540.0
     lost_lane_hold: 0.6
-    show_mask_pip: true            # shows TAPE MASK inset in /camera/lane_debug
+    show_mask_pip: true            # shows TAPE MASK inset in /camera/image_debug
 
     # ---- Sensor Fusion (3 Ultrasonics + ToF + Camera) ----
     front_corridor_half_w: 0.14

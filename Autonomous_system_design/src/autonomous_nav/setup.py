@@ -11,6 +11,9 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
     ],
+    entry_points={
+        'console_scripts': ['lane_debug = autonomous_nav.lane_debug:main'],
+    },
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='nouran',
