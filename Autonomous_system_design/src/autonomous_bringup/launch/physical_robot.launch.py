@@ -108,6 +108,8 @@ def generate_launch_description():
                 'physical_camera.launch.py',
             ])
         ),
+        # The laptop lane detector is calibrated in pixels at this size.
+        launch_arguments={'image_width': '640', 'image_height': '480'}.items(),
     )
 
     twist_to_stamped = Node(

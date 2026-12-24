@@ -7,8 +7,8 @@ The physical launch expects the following devices on the Pi header.
 | --- | --- | --- |
 | Hiwonder JGB37 controller | I²C 0x34, M1 left and M2 right | ros2_control wheel joints |
 | MPU6050 aligned with base_link | I²C 0x68 | /imu (Imu) |
-| VL53L0X | I²C 0x29 | /tof/range (Range) |
-| Three ultrasonic sensors | BCM trigger and echo pairs | /ultrasound/front_left, /ultrasound/front, /ultrasound/front_right (Range) |
+| VL53L0X | I²C 0x29 | /tof/scan (LaserScan) |
+| Three ultrasonic sensors | BCM trigger and echo pairs | /ultrasound/front_left, /ultrasound/front, /ultrasound/front_right (LaserScan) |
 
 Use BCM 2 and 3 for SDA and SCL. Use 3.3 V compatible signals and a common
 ground. Level-shift 5 V echo signals before connecting to Pi inputs.
@@ -17,7 +17,9 @@ See the [GPIO Zero distance sensor wiring guide](https://gpiozero.readthedocs.io
 The trigger_echo_bcm setting in src/autonomous_bringup/config/sensors.yaml enables
 sonar using BCM trigger/echo pairs 17/27 (left), 22/23 (center), and 24/25
 (right). Set all six entries to -1 to disable sonar. Check the inherited 80 mm ToF
-correction and set gyro_z_bias to the stationary Z rate in rad/s.
+correction and set gyro_z_bias to the stationary Z rate in rad/s. Each bias is
+subtracted from the raw reading. The configured values are 0.05236 rad/s
+(3 deg/s) for the gyro, 0.01 m for the ultrasonics and 80 mm for the ToF.
 The EKF uses yaw rate only from the IMU.
 
 ## Run on the Pi

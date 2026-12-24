@@ -12,18 +12,18 @@ from controller_manager_msgs.srv import ListControllers
 from geometry_msgs.msg import Twist, TwistStamped
 from nav_msgs.msg import Odometry
 import rclpy
-from sensor_msgs.msg import Imu, JointState, Range
+from sensor_msgs.msg import Imu, JointState, LaserScan
 from tf2_msgs.msg import TFMessage
 
 
 def check(node, topic, process):
     topics = {
         '/joint_states': JointState, '/odom': Odometry,
-        '/odometry/filtered': Odometry, '/imu': Imu, '/tof/range': Range,
+        '/odometry/filtered': Odometry, '/imu': Imu, '/tof/scan': LaserScan,
         '/tf': TFMessage, '/diff_controller/cmd_vel': TwistStamped,
     }
     for side in ('front', 'front_left', 'front_right'):
-        topics['/ultrasound/' + side] = Range
+        topics['/ultrasound/' + side] = LaserScan
     expected = {
         'controller_manager', 'robot_state_publisher', 'twist_to_stamped',
         'mpu6050', 'vl53l0x', 'ultrasonic', 'ekf_filter_node',
@@ -57,7 +57,7 @@ def check(node, topic, process):
                 stopped = True
             if driving and msg.twist.twist.linear.x <= 0.0:
                 return
-        if isinstance(msg, Range) and msg.range != 1.0:
+        if isinstance(msg, LaserScan) and list(msg.ranges) != [1.0]:
             raise RuntimeError(f'Unexpected mock range on {key}')
         seen.add(key)
 

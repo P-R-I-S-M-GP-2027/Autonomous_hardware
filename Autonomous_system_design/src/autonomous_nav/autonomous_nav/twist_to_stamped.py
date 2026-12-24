@@ -1,3 +1,5 @@
+import signal
+
 from geometry_msgs.msg import Twist, TwistStamped
 import rclpy
 from rclpy.node import Node
@@ -64,9 +66,11 @@ def main(args=None):
 
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
+        # Ctrl+C arrives from the terminal and from ros2 launch. Finish cleanup once.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         node.destroy_node()
         rclpy.try_shutdown()
 

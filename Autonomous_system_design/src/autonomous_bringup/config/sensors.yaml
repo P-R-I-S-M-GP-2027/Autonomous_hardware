@@ -1,10 +1,12 @@
+# Each bias is the sensor's constant error and is subtracted from the raw reading.
 ultrasonic:
   ros__parameters:
     # BCM trigger, echo for left (1), center (2), right (3).
     trigger_echo_bcm: [17, 27, 22, 23, 24, 25]
+    ultrasonic_bias_m: 0.01  # sensors read 1 cm too far
 mpu6050:
   ros__parameters:
-    gyro_z_bias: 0.0  # stationary Z rate in rad/s
+    gyro_z_bias: 0.05236  # 3 deg/s yaw-rate bias, in rad/s
 vl53l0x:
   ros__parameters:
-    tof_bias_mm: 80
+    tof_bias_mm: 80  # sensor reads 8 cm too far

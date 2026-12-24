@@ -1,10 +1,14 @@
 """Direct Raspberry Pi sensor publishers, each in its own ROS process."""
 
 import math
+import signal
 
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import Imu, Range
+from sensor_msgs.msg import Imu, LaserScan
+
+# Nearer readings are raised to this so they still count as an obstacle.
+MINIMUM_RANGE = 0.05
 
 
 def run(name, configure):
@@ -18,9 +22,11 @@ def run(name, configure):
             if configure(node) is False:
                 return
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
+        # Ctrl+C arrives from the terminal and from ros2 launch. Finish cleanup once.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         node.destroy_node()
         rclpy.try_shutdown()
 
@@ -50,7 +56,8 @@ def configure_imu(node, mock=False):
         gyro = msg.angular_velocity
         accel = msg.linear_acceleration
         gyro.x, gyro.y, gyro.z = (0.0, 0.0, 0.0) if mock else sensor.gyro
-        gyro.z -= bias
+        if not mock:
+            gyro.z -= bias
         accel.x, accel.y, accel.z = (0.0, 0.0, 9.81) if mock else sensor.acceleration
         msg.header.stamp = node.get_clock().now().to_msg()
         output.publish(msg)
@@ -58,18 +65,19 @@ def configure_imu(node, mock=False):
     sensor_timer(node, 0.01, sample)
 
 
-def range_output(node, topic, frame, kind, fov, minimum, maximum):
-    output = node.create_publisher(Range, topic, 5)
+def range_output(node, topic, frame, fov, maximum):
+    """Publish single-beam scans, the type used by the navigation nodes."""
+    output = node.create_publisher(LaserScan, topic, 5)
 
     def publish(distance):
-        msg = Range()
+        msg = LaserScan()
         msg.header.frame_id = frame
         msg.header.stamp = node.get_clock().now().to_msg()
-        msg.radiation_type = kind
-        msg.field_of_view = fov
-        msg.min_range = minimum
-        msg.max_range = maximum
-        msg.range = float(distance)
+        msg.angle_increment = fov  # Beam width. The only beam points straight ahead.
+        msg.range_min = MINIMUM_RANGE
+        msg.range_max = maximum
+        # Infinity means nothing in range and shows that the sensor is alive.
+        msg.ranges = [math.inf if distance >= maximum else max(MINIMUM_RANGE, distance)]
         output.publish(msg)
 
     return publish
@@ -81,13 +89,10 @@ def configure_tof(node, mock=False):
         import board
         sensor = adafruit_vl53l0x.VL53L0X(board.I2C(), io_timeout_s=0.2)
     bias = node.declare_parameter('tof_bias_mm', 80).value
-    publish = range_output(node, '/tof/range', 'TOF_Link', Range.INFRARED,
-                           math.radians(25), 0.03, 2.0)
+    publish = range_output(node, '/tof/scan', 'TOF_Link', math.radians(25), 2.0)
 
     def sample():
-        distance = 1.0 if mock else (sensor.range - bias) / 1000.0
-        if 0.03 <= distance <= 2.0:
-            publish(distance)
+        publish(1.0 if mock else (sensor.range - bias) / 1000.0)
 
     sensor_timer(node, 0.1, sample)
 
@@ -101,6 +106,7 @@ def configure_sonar(node, mock=False):
         if len(pins) != 6 or len(set(pins)) != 6 or not set(pins) <= set(range(4, 28)):
             raise ValueError('Choose six distinct BCM pins from 4 through 27 in sensors.yaml')
         from gpiozero import DistanceSensor
+        bias = node.declare_parameter('ultrasonic_bias_m', 0.01).value
 
     for index, location in enumerate(('front_left', 'front', 'front_right')):
         sensor = None
@@ -108,12 +114,13 @@ def configure_sonar(node, mock=False):
             trigger, echo = pins[2 * index:2 * index + 2]
             sensor = DistanceSensor(echo=echo, trigger=trigger, max_distance=4.0, queue_len=1)
         publish = range_output(node, '/ultrasound/' + location, f'ult{index + 1}_Link',
-                               Range.ULTRASOUND, math.radians(30), 0.02, 4.0)
+                               math.radians(30), 4.0)
 
         def sample(device=sensor, output=publish):
             distance = 1.0 if mock else device.distance
-            if distance is not None and 0.02 <= distance <= 4.0:
-                output(distance)
+            if distance is not None:
+                # The driver reports its maximum when no echo returns.
+                output(distance if mock or distance >= 4.0 else distance - bias)
 
         node.create_timer(0.2, sample)
 
