@@ -1,7 +1,11 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo
-from launch.substitutions import LaunchConfiguration, PythonExpression, TextSubstitution
+from launch.conditions import IfCondition
+from launch.substitutions import (
+    EqualsSubstitution, LaunchConfiguration, PythonExpression, TextSubstitution,
+)
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -9,6 +13,28 @@ def generate_launch_description():
     image_width = LaunchConfiguration('image_width')
     image_height = LaunchConfiguration('image_height')
     camera_frame_id = LaunchConfiguration('camera_frame_id')
+
+    # Ribbon camera. The driver publishes image_raw/compressed itself.
+    csi_camera_node = Node(
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration('camera_type'), 'csi')),
+        package='camera_ros',
+        executable='camera_node',
+        name='camera',
+        output='screen',
+        parameters=[
+            {
+                'width': ParameterValue(image_width, value_type=int),
+                'height': ParameterValue(image_height, value_type=int),
+                'format': 'RGB888',
+                'frame_id': camera_frame_id,
+                # Shortest and longest frame time in microseconds.
+                'FrameDurationLimits': PythonExpression(
+                    ['[round(1e6 / ', LaunchConfiguration('camera_fps'), ')] * 2']
+                ),
+                'use_sim_time': False,
+            }
+        ],
+    )
 
     v4l2_camera_node = Node(
         package='v4l2_camera',
@@ -43,6 +69,7 @@ def generate_launch_description():
         return [v4l2_camera_node]
 
     configure_camera = ExecuteProcess(
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration('camera_type'), 'usb')),
         cmd=[
             'v4l2-ctl', '--device', video_device,
             ['--set-fmt-video=width=', image_width, ',height=', image_height,
@@ -56,9 +83,15 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument(
+            'camera_type',
+            default_value='csi',
+            choices=['csi', 'usb'],
+            description='csi for a ribbon camera, usb for a webcam',
+        ),
+        DeclareLaunchArgument(
             'video_device',
             default_value='/dev/video0',
-            description='V4L2 video device path for the physical camera',
+            description='V4L2 video device path, used by the USB camera only',
         ),
         DeclareLaunchArgument(
             'image_width',
@@ -78,7 +111,8 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'camera_fps',
             default_value='15',
-            description='Requested webcam capture rate in frames per second',
+            description='Requested capture rate in frames per second',
         ),
+        csi_camera_node,
         configure_camera,
     ])

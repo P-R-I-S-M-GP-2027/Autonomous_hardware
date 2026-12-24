@@ -109,7 +109,10 @@ def generate_launch_description():
             ])
         ),
         # The laptop lane detector is calibrated in pixels at this size.
-        launch_arguments={'image_width': '640', 'image_height': '480'}.items(),
+        launch_arguments={
+            'camera_type': LaunchConfiguration('camera_type'),
+            'image_width': '640', 'image_height': '480',
+        }.items(),
     )
 
     twist_to_stamped = Node(
@@ -156,6 +159,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'use_rviz', default_value='false',
             description='Start RViz on the robot when explicitly enabled.',
+        ),
+        DeclareLaunchArgument(
+            'camera_type', default_value='csi', choices=['csi', 'usb'],
+            description='csi for a ribbon camera, usb for a webcam.',
         ),
         DeclareLaunchArgument(
             'debug_camera', default_value='false',

@@ -24,7 +24,7 @@ Both use the branch `real-robot-integration` and the same `ROS_DOMAIN_ID` (42 in
 | IMU | MPU6050 | I2C `0x68` | Yaw-rate bias 0.05236 rad/s (3 deg/s) |
 | Front distance | VL53L0X time of flight | I2C `0x29` | Bias 80 mm, range 0.05 to 2.0 m |
 | Ultrasonic, 3 | Trigger and echo type | BCM trigger/echo: left 17/27, center 22/23, right 24/25 | Bias 0.01 m, range 0.05 to 4.0 m |
-| Camera | USB webcam | `/dev/video0` | 640x480 YUYV at 15 fps, sent as JPEG |
+| Camera | OV5647 ribbon camera | CSI port | 640x480 at 15 fps, sent as JPEG |
 
 I2C uses BCM 2 (SDA) and BCM 3 (SCL). Pi pins accept 3.3 V only, so level-shift 5 V echo
 and I2C signals. Each bias is subtracted from the raw reading.
@@ -56,7 +56,7 @@ and I2C signals. Each bias is subtracted from the raw reading.
 
 ```text
 RASPBERRY PI 4                                          LAPTOP
-USB camera -> v4l2_camera -- /camera/image_raw/compressed --> camera_decoder
+CSI camera -> camera_ros --- /camera/image_raw/compressed --> camera_decoder
                                                               | /camera/image_decoded
                                                               v
                                                        camera_perception --+
@@ -70,7 +70,7 @@ Motors <- Hiwonder <- diff_controller <- twist_to_stamped <-------- /cmd_vel ---
 
 | Node | Runs on | Publishes |
 |---|---|---|
-| `v4l2_camera` | Pi | `/camera/image_raw/compressed` |
+| `camera` (`camera_ros`), or `v4l2_camera` for USB | Pi | `/camera/image_raw/compressed` |
 | `mpu6050` | Pi | `/imu` (100 Hz) |
 | `vl53l0x` | Pi | `/tof/scan` (10 Hz) |
 | `ultrasonic` | Pi | `/ultrasound/front_left`, `/ultrasound/front`, `/ultrasound/front_right` (5 Hz) |
@@ -112,8 +112,8 @@ Motors <- Hiwonder <- diff_controller <- twist_to_stamped <-------- /cmd_vel ---
 
 Builds, tests, topic connections and both Gazebo tasks have been checked in software. The
 Pi side has been checked only with mock hardware. Wheel direction, encoder signs, sensor
-biases and lane detection still need checking on the robot. A CSI camera is not supported by
-`physical_robot.launch.py`.
+biases and lane detection still need checking on the robot. The ribbon (CSI)
+camera is the default. For a USB webcam add `camera_type:=usb` to the launch command.
 
 ## Packages in this workspace
 
@@ -132,6 +132,7 @@ Enable I2C, and give the user access to `/dev/i2c-1`, GPIO and video devices.
 sudo apt update && sudo apt install -y \
   ros-jazzy-ros2-control ros-jazzy-ros2-controllers ros-jazzy-robot-state-publisher \
   ros-jazzy-robot-localization ros-jazzy-xacro ros-jazzy-v4l2-camera \
+  ros-jazzy-camera-ros \
   ros-jazzy-compressed-image-transport v4l-utils i2c-tools python3-lgpio
 cd Autonomous_system_design
 source /opt/ros/jazzy/setup.bash
