@@ -101,6 +101,44 @@ def test_broken_sonar_does_not_block_the_others(monkeypatch):
     assert outputs['/ultrasound/front'].publish.call_args.args[0].ranges[0] == math.inf
 
 
+def test_failing_sonar_rests_and_recovers(monkeypatch):
+    node = MagicMock()
+    params = {'trigger_echo_bcm': [17, 27, 22, 23, 24, 25]}
+    node.declare_parameter.side_effect = lambda key, default: MagicMock(
+        value=params.get(key, default))
+    node.get_clock().now().to_msg.return_value = sensors.Imu().header.stamp
+    gpio = MagicMock()
+    gpio.gpio_read.return_value = 0
+    monkeypatch.setitem(sys.modules, 'lgpio', gpio)
+    clock = [100.0]
+    monkeypatch.setattr(sensors.time, 'monotonic', lambda: clock[0])
+    sensors.configure_sonar(node)
+    tick = node.create_timer.call_args.args[1]
+    edges = [call.args[3] for call in gpio.callback.call_args_list]
+
+    def pings(seconds, working):
+        """Count trigger pulses per pin while only some sensors answer."""
+        count = {17: 0, 22: 0, 24: 0}
+        for _ in range(round(seconds * 15)):
+            gpio.gpio_write.reset_mock()
+            tick()
+            clock[0] += 1 / 15
+            for call in gpio.gpio_write.call_args_list:
+                if call.args[2] == 1:
+                    count[call.args[1]] += 1
+                    index = (17, 22, 24).index(call.args[1])
+                    if index in working:
+                        echo(edges[index], 0.5)
+        return count
+
+    pings(4, working=(1, 2))
+    broken = pings(10, working=(1, 2))
+    assert broken[17] <= 2
+    assert broken[22] == broken[24] == 50
+    pings(6, working=(0, 1, 2))
+    assert pings(10, working=(0, 1, 2))[17] == 50
+
+
 def test_sensor_recovers_after_bus_error():
     node = MagicMock()
     sample = MagicMock(side_effect=[OSError('I2C timeout'), None])

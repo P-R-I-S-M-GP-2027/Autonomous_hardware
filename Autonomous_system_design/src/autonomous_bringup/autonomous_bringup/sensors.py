@@ -11,6 +11,10 @@ from sensor_msgs.msg import Imu, LaserScan
 # Nearer readings are raised to this so they still count as an obstacle.
 MINIMUM_RANGE = 0.05
 SPEED_OF_SOUND = 343.0
+# A sonar failing this many times in a row is rested, because pings from a badly
+# wired sensor disturb the IMU. One ping per rest period checks for a repair.
+SONAR_FAILURES = 15
+SONAR_REST = 5.0
 
 
 def run(name, configure):
@@ -151,23 +155,31 @@ def configure_sonar(node, mock=False):
 
     outputs = [range_output(node, '/ultrasound/' + name, f'ult{index + 1}_Link',
                             math.radians(30), 4.0) for index, name in enumerate(names)]
-    active = None
-    last_error = {}
+    active = 2
+    fired = False
+    failures = [0, 0, 0]
+    rest_until = [-math.inf] * 3
+    last_error = [-math.inf] * 3
 
     def sample():
         """Read the sensor fired last time, then fire the next, so echoes never mix."""
-        nonlocal active
-        if active is not None:
+        nonlocal active, fired
+        now = time.monotonic()
+        if fired:
             try:
                 outputs[active](1.0 if mock else sonars[active].distance() - bias)
+                failures[active] = 0
             except RuntimeError as error:
                 # Publish nothing, so navigation sees this sensor as missing.
-                now = time.monotonic()
-                if now - last_error.get(active, -math.inf) >= 5.0:
+                failures[active] += 1
+                if failures[active] >= SONAR_FAILURES:
+                    rest_until[active] = now + SONAR_REST
+                if now - last_error[active] >= SONAR_REST:
                     last_error[active] = now
                     node.get_logger().error(f'Ultrasonic {names[active]}: {error}')
-        active = 0 if active is None else (active + 1) % 3
-        if not mock:
+        active = (active + 1) % 3
+        fired = now >= rest_until[active]
+        if fired and not mock:
             sonars[active].fire()
 
     # Three sensors in turn give each one 5 Hz.
