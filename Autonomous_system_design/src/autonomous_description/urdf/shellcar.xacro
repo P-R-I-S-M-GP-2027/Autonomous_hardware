@@ -17,7 +17,7 @@
   <xacro:property name="joint_friction" value="0.0" />
   <xacro:property name="wheel_damping" value="0.005" />
   <xacro:property name="wheel_effort" value="0.1" />
-  <xacro:property name="wheel_velocity" value="20.0" />
+  <xacro:property name="wheel_velocity" value="35.0" />
   <xacro:property name="caster_collision_radius" value="0.0045" />
   <xacro:property name="mesh_dir" value="package://autonomous_description/meshes" />
 
