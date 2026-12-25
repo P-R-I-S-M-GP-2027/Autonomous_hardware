@@ -2,6 +2,7 @@
 
 import math
 import signal
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -9,6 +10,7 @@ from sensor_msgs.msg import Imu, LaserScan
 
 # Nearer readings are raised to this so they still count as an obstacle.
 MINIMUM_RANGE = 0.05
+SPEED_OF_SOUND = 343.0
 
 
 def run(name, configure):
@@ -97,7 +99,44 @@ def configure_tof(node, mock=False):
     sensor_timer(node, 0.1, sample)
 
 
+class Sonar:
+    """One ultrasonic sensor, timed by the kernel edge timestamps."""
+
+    def __init__(self, gpio, chip, trigger, echo):
+        self.gpio, self.chip, self.trigger, self.echo = gpio, chip, trigger, echo
+        self.rise = self.fall = None
+        self.stuck = False
+        gpio.gpio_claim_output(chip, trigger, 0)
+        gpio.gpio_claim_alert(chip, echo, gpio.BOTH_EDGES)
+        self.callback = gpio.callback(chip, echo, gpio.BOTH_EDGES, self.edge)
+
+    def edge(self, chip, pin, level, stamp):
+        # Only the first pulse is the echo. Later ones are noise.
+        if level == 1 and self.rise is None:
+            self.rise = stamp
+        elif level == 0 and self.rise is not None and self.fall is None:
+            self.fall = stamp
+
+    def fire(self):
+        self.rise = self.fall = None
+        self.stuck = self.gpio.gpio_read(self.chip, self.echo) == 1
+        if not self.stuck:
+            self.gpio.gpio_write(self.chip, self.trigger, 1)
+            time.sleep(0.00002)
+            self.gpio.gpio_write(self.chip, self.trigger, 0)
+
+    def distance(self):
+        """Return metres, or infinity when the pulse was sent but nothing reflected it."""
+        if self.stuck:
+            raise RuntimeError('echo pin is always high, check its power and wiring')
+        rise, fall = self.rise, self.fall
+        if rise is None:
+            raise RuntimeError('no echo pulse, check its power and wiring')
+        return math.inf if fall is None else (fall - rise) * 1e-9 * SPEED_OF_SOUND / 2
+
+
 def configure_sonar(node, mock=False):
+    names = ('front_left', 'front', 'front_right')
     if not mock:
         pins = node.declare_parameter('trigger_echo_bcm', [-1] * 6).value
         if list(pins) == [-1] * 6:
@@ -105,24 +144,34 @@ def configure_sonar(node, mock=False):
             return False
         if len(pins) != 6 or len(set(pins)) != 6 or not set(pins) <= set(range(4, 28)):
             raise ValueError('Choose six distinct BCM pins from 4 through 27 in sensors.yaml')
-        from gpiozero import DistanceSensor
+        import lgpio
         bias = node.declare_parameter('ultrasonic_bias_m', 0.01).value
+        chip = lgpio.gpiochip_open(0)
+        sonars = [Sonar(lgpio, chip, *pins[2 * i:2 * i + 2]) for i in range(3)]
 
-    for index, location in enumerate(('front_left', 'front', 'front_right')):
-        sensor = None
+    outputs = [range_output(node, '/ultrasound/' + name, f'ult{index + 1}_Link',
+                            math.radians(30), 4.0) for index, name in enumerate(names)]
+    active = None
+    last_error = {}
+
+    def sample():
+        """Read the sensor fired last time, then fire the next, so echoes never mix."""
+        nonlocal active
+        if active is not None:
+            try:
+                outputs[active](1.0 if mock else sonars[active].distance() - bias)
+            except RuntimeError as error:
+                # Publish nothing, so navigation sees this sensor as missing.
+                now = time.monotonic()
+                if now - last_error.get(active, -math.inf) >= 5.0:
+                    last_error[active] = now
+                    node.get_logger().error(f'Ultrasonic {names[active]}: {error}')
+        active = 0 if active is None else (active + 1) % 3
         if not mock:
-            trigger, echo = pins[2 * index:2 * index + 2]
-            sensor = DistanceSensor(echo=echo, trigger=trigger, max_distance=4.0, queue_len=1)
-        publish = range_output(node, '/ultrasound/' + location, f'ult{index + 1}_Link',
-                               math.radians(30), 4.0)
+            sonars[active].fire()
 
-        def sample(device=sensor, output=publish):
-            distance = 1.0 if mock else device.distance
-            if distance is not None:
-                # The driver reports its maximum when no echo returns.
-                output(distance if mock or distance >= 4.0 else distance - bias)
-
-        node.create_timer(0.2, sample)
+    # Three sensors in turn give each one 5 Hz.
+    node.create_timer(0.2 / 3, sample)
 
 
 def imu():

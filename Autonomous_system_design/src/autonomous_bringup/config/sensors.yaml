@@ -6,7 +6,7 @@ ultrasonic:
     ultrasonic_bias_m: 0.01  # sensors read 1 cm too far
 mpu6050:
   ros__parameters:
-    gyro_z_bias: 0.05236  # 3 deg/s yaw-rate bias, in rad/s
+    gyro_z_bias: 0.0716  # 4.1 deg/s, measured on the still robot, in rad/s
 vl53l0x:
   ros__parameters:
     tof_bias_mm: 80  # sensor reads 8 cm too far

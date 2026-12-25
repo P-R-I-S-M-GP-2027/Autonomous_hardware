@@ -18,13 +18,13 @@ The trigger_echo_bcm setting in src/autonomous_bringup/config/sensors.yaml enabl
 sonar using BCM trigger/echo pairs 17/27 (left), 22/23 (center), and 24/25
 (right). Set all six entries to -1 to disable sonar. Check the inherited 80 mm ToF
 correction and set gyro_z_bias to the stationary Z rate in rad/s. Each bias is
-subtracted from the raw reading. The configured values are 0.05236 rad/s
-(3 deg/s) for the gyro, 0.01 m for the ultrasonics and 80 mm for the ToF.
+subtracted from the raw reading. The configured values are 0.0716 rad/s
+(4.1 deg/s) for the gyro, 0.01 m for the ultrasonics and 80 mm for the ToF.
 The EKF uses yaw rate only from the IMU.
 
 ## Run on the Pi
 
-Install the ROS workspace dependencies and a GPIO Zero pin factory such as
+Install the ROS workspace dependencies, including
 python3-lgpio. Install the Python drivers in the environment used by the
 ROS scripts. For a virtual environment use the system Python with
 --system-site-packages and build with that interpreter.

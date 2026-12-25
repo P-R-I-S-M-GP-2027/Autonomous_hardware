@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo
 from launch.conditions import IfCondition
@@ -6,6 +9,17 @@ from launch.substitutions import (
 )
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+# Built by tools/build_libcamera.sh. The ROS package of libcamera 0.8.0 fails its
+# own signature check on the Raspberry Pi and crashes when the camera starts.
+LIBCAMERA = Path.home() / 'libcamera' / 'lib'
+
+
+def camera_environment():
+    if not (LIBCAMERA / 'libcamera.so').exists():
+        return {}
+    paths = [str(LIBCAMERA), os.environ.get('LD_LIBRARY_PATH', '')]
+    return {'LD_LIBRARY_PATH': os.pathsep.join(filter(None, paths))}
 
 
 def generate_launch_description():
@@ -20,6 +34,7 @@ def generate_launch_description():
         package='camera_ros',
         executable='camera_node',
         name='camera',
+        additional_env=camera_environment(),
         output='screen',
         parameters=[
             {

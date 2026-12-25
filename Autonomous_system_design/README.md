@@ -21,7 +21,7 @@ Both use the branch `real-robot-integration` and the same `ROS_DOMAIN_ID` (42 in
 |---|---|---|---|
 | Motor driver | Hiwonder encoder motor driver | I2C `/dev/i2c-1`, address `0x34` | Motor type 3 (JGB37), left on M1, right on M2 |
 | Motors | JGB37 geared motors with encoders | M1 and M2 | 896 ticks per wheel turn, gearbox included |
-| IMU | MPU6050 | I2C `0x68` | Yaw-rate bias 0.05236 rad/s (3 deg/s) |
+| IMU | MPU6050 | I2C `0x68` | Yaw-rate bias 0.0716 rad/s (4.1 deg/s) |
 | Front distance | VL53L0X time of flight | I2C `0x29` | Bias 80 mm, range 0.05 to 2.0 m |
 | Ultrasonic, 3 | Trigger and echo type | BCM trigger/echo: left 17/27, center 22/23, right 24/25 | Bias 0.01 m, range 0.05 to 4.0 m |
 | Camera | OV5647 ribbon camera | CSI port | 640x480 at 15 fps, sent as JPEG |
@@ -143,6 +143,14 @@ source install/setup.bash
 The sensor nodes also need the Python packages in
 `src/autonomous_bringup/requirements.txt`. See the
 [hardware notes](docs/hardware_integration/implementation_log.md) for the install steps.
+
+The ribbon camera needs its own build of libcamera, because the ROS package of
+version 0.8.0 crashes when the camera starts. Run this once on the Raspberry Pi. The
+camera launch file finds the result in `~/libcamera`.
+
+```bash
+tools/build_libcamera.sh
+```
 
 ## Run
 
